@@ -10,7 +10,469 @@
 <atom:link href="https://ohgoshgit.github.io/index.xml" rel="self" type="application/rss+xml"/>
 <description></description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Thu, 05 Nov 2026 00:00:00 GMT</lastBuildDate>
+<lastBuildDate>Tue, 08 Dec 2026 00:00:00 GMT</lastBuildDate>
+<item>
+  <title>OGG… How do I pipe git diff --cached to an AI agent without the SVG and lock-file noise?</title>
+  <dc:creator>Ryo Nakagami</dc:creator>
+  <link>https://ohgoshgit.github.io/posts/2026-12-08-git-diff-with-pathspec/</link>
+  <description><![CDATA[ 
+
+
+
+
+
+
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>TL;DR
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ul>
+<li><code>git diff --cached</code> prints exactly what the next commit will contain; piping it into <code>claude -p</code> gives the agent that patch on stdin</li>
+<li>Put <code>:(top,exclude)</code> pathspecs after <code>--</code> so generated files (<code>*.svg</code>, <code>*.lock</code>, <code>package-lock.json</code>) never reach the agent</li>
+<li>Keep the pathspecs in a bash array and expand it as <code>"${DIFF_ARGS[@]+"${DIFF_ARGS[@]}"}"</code> so an empty array survives <code>set -u</code> on old bash</li>
+</ul>
+<div class="code-area">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">DIFF_ARGS</span><span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">(</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">':(top,exclude)*.svg'</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">':(top,exclude)*.lock'</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">':(top,exclude)package-lock.json'</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">)</span></span>
+<span id="cb1-2"></span>
+<span id="cb1-3"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> diff <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--cached</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">${DIFF_ARGS</span><span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">[@]+</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">${DIFF_ARGS</span><span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">[@]</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">}</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">}</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">claude</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-p</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">$PROMPT</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span></span></code></pre></div></div>
+</div>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://ohgoshgit.github.io/posts/2026-12-08-git-diff-with-pathspec/figures/staged-diff-to-agent-flow.svg" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:100.0%"></p>
+</figure>
+</div>
+</div>
+</div>
+<section id="goal" class="level2">
+<h2 class="anchored" data-anchor-id="goal">🎯 Goal</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Send only the staged changes that matter to an agent with <code>claude -p</code></label></li>
+<li><label><input type="checkbox">Read <code>git diff --cached -- &lt;pathspec&gt;</code> and know what each part does</label></li>
+<li><label><input type="checkbox">Know why filtering in Git beats telling the agent to “ignore lock files”</label></li>
+</ul>
+</section>
+<section id="objective" class="level2">
+<h2 class="anchored" data-anchor-id="objective">🔎 Objective</h2>
+<p>You stage a change and ask an agent to draft the commit message or review the patch:</p>
+<div class="code-area">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> diff <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--cached</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">claude</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-p</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Write a Conventional Commits message for this staged diff."</span></span></code></pre></div></div>
+</div>
+<p>The real change is one line in <code>src/app.py</code>. But the same commit also carries a regenerated figure and a dependency bump, and <code>--stat</code> shows where the bytes go:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git diff <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--cached</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--stat</span></span>
+<span id="cb3-2"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">docs/figures/flow.svg</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">200</span> +++++++++++++++++++++++++++++++++</span>
+<span id="cb3-3"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">package-lock.json</span>     <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span>   <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">1</span> +</span>
+<span id="cb3-4"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">src/app.py</span>            <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span>   <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">1</span> +</span>
+<span id="cb3-5"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">uv.lock</span>               <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">300</span> ++++++++++++++++++++++++++++++++++++++++++++++++++</span>
+<span id="cb3-6"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">4</span> files changed, 502 insertions<span class="er" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">(</span><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">+</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">)</span></span></code></pre></div></div>
+<p>The agent receives 502 lines of <code>&lt;path d="..."/&gt;</code> and hashes to find one line of code. In this demo repo the patch is 6,631 bytes; with the generated files excluded it is 121 bytes.</p>
+</section>
+<section id="diving-into-the-pipeline" class="level2">
+<h2 class="anchored" data-anchor-id="diving-into-the-pipeline">Diving into the pipeline</h2>
+<p><span class="mini-section"><code>git diff --cached</code>: the patch you are about to commit</span></p>
+<ul>
+<li><code>--cached</code> (synonym: <code>--staged</code>) compares the <strong>index</strong> with <code>HEAD</code>. Unstaged edits in the</li>
+<li>see <a href="../../posts/2026-05-14-git-diff-vs-diff-HEAD/index.html">OGG… What’s the difference between <code>git diff</code>, <code>git diff --cached</code>, and <code>git diff HEAD</code>?</a>.</li>
+</ul>
+<p><span class="mini-section"><code>--</code>: everything after this is a pathspec</span></p>
+<ul>
+<li><code>--</code> ends the option list.</li>
+<li>Every argument after it is read as a <strong>pathspec</strong>, never as a flag or a revision.</li>
+</ul>
+<p><span class="mini-section">Exclude pathspecs: how Git decides which files stay</span></p>
+<ul>
+<li>A pathspec limits which paths a command works on.</li>
+<li>The full grammar is covered in <a href="../../posts/2026-05-31-git-pathspec/index.html">OGG… What is a git pathspec and how do I use its magic signatures?</a>.</li>
+</ul>
+<p>Matching happens in two stages:</p>
+<ol type="1">
+<li>A path must match at least one <strong>non-exclude</strong> pathspec. If you give none, every path passes, <em>“as if invoked without any pathspec”</em> (<code>man gitglossary</code>).</li>
+<li>The surviving path is checked against every <strong>exclude</strong> pathspec. A match drops it.</li>
+</ol>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://ohgoshgit.github.io/posts/2026-12-08-git-diff-with-pathspec/figures/exclude-pathspec-filter.svg" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:96.0%"></p>
+</figure>
+</div>
+<p>So a list made only of excludes means “the whole staged diff, minus these”. No <code>.</code> is needed in front.</p>
+<div class="callout callout-style-default callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Warning</span>Without <code>top</code>, exclude patterns are relative to your current directory
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>A pathspec is resolved against the directory you run the command from. Run from <code>docs/</code>, <code>':(exclude)*.lock'</code> only excludes lock files under <code>docs/</code>, so the root <code>uv.lock</code> goes back into the diff:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> cd docs</span>
+<span id="cb4-2"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git diff <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--cached</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--stat</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">':(exclude)*.svg'</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">':(exclude)*.lock'</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">':(exclude)package-lock.json'</span></span>
+<span id="cb4-3"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">package-lock.json</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span>   <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">1</span> +</span>
+<span id="cb4-4"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">src/app.py</span>        <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span>   <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">1</span> +</span>
+<span id="cb4-5"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">uv.lock</span>           <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">300</span> ++++++++++++++++++++++++++++++++++++++++++++++++++++++</span>
+<span id="cb4-6"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">3</span> files changed, 302 insertions<span class="er" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">(</span><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">+</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">)</span></span></code></pre></div></div>
+<p>Add <code>top</code> (<code>:(top,exclude)*.lock</code>, or the short form <code>':/!*.lock'</code>) so the pattern is resolved from the repository root no matter where the script runs. See Appendix: <code>:(top,exclude)</code> vs <code>:(exclude)</code> for a side-by-side comparison.</p>
+</div>
+</div>
+<p>Note that <code>*.svg</code> matches <code>docs/figures/flow.svg</code> even though the file sits two directories deep: without <code>glob</code> magic, <code>*</code> in a pathspec also matches <code>/</code>.</p>
+<p><span class="mini-section"><code>"${DIFF_ARGS[@]+"${DIFF_ARGS[@]}"}"</code>: an empty array that doesn’t crash</span></p>
+<p>The pathspecs live in a bash array, not a string. A string like <code>DIFF_ARGS=":(exclude)*.svg :(exclude)*.lock"</code> would be word-split and glob-expanded by the shell. <code>"${DIFF_ARGS[@]}"</code> passes each element through as exactly one argument.</p>
+<p>The problem is the empty array. Under <code>set -u</code>, bash 4.3 and older (including macOS’s <code>/bin/bash</code> 3.2) treat <code>"${DIFF_ARGS[@]}"</code> on an empty array as an unset variable and abort. <code>${var+word}</code> expands to <code>word</code> only when <code>var</code> is set, which gives a guard:</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://ohgoshgit.github.io/posts/2026-12-08-git-diff-with-pathspec/figures/array-plus-expansion.svg" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:100.0%"></p>
+</figure>
+</div>
+<div class="no-border-top-table pb-3">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 34%">
+<col style="width: 22%">
+<col style="width: 44%">
+</colgroup>
+<thead>
+<tr class="header">
+<th><code>DIFF_ARGS</code></th>
+<th>Expansion</th>
+<th>Command Git sees</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>(':(top,exclude)*.svg' ':(top,exclude)*.lock')</code></td>
+<td>two words, each quoted</td>
+<td><code>git diff --cached -- ':(top,exclude)*.svg' ':(top,exclude)*.lock'</code></td>
+</tr>
+<tr class="even">
+<td><code>()</code></td>
+<td>zero words (not one empty <code>""</code>)</td>
+<td><code>git diff --cached --</code> → full staged diff</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The empty case yields <strong>zero</strong> arguments rather than one empty string. An empty string would be an invalid pathspec, so <code>git diff --cached --</code> simply means “no pathspec” and prints the full staged diff. On bash 4.4 and later, plain <code>"${DIFF_ARGS[@]}"</code> already behaves this way. The guard only costs a few characters and keeps the script working on the bash that ships with macOS.</p>
+</section>
+<section id="why-filter-before-the-agent-sees-the-diff" class="level2">
+<h2 class="anchored" data-anchor-id="why-filter-before-the-agent-sees-the-diff">Why filter before the agent sees the diff</h2>
+<p>You could leave the diff alone and add “ignore lock files and SVGs” to the prompt. The agent would still receive every byte:</p>
+<div class="no-border-top-table pb-3">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 22%">
+<col style="width: 39%">
+<col style="width: 39%">
+</colgroup>
+<thead>
+<tr class="header">
+<th></th>
+<th>Prompt says “ignore lock files”</th>
+<th>Exclude pathspec</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Input tokens / cost</td>
+<td>Paid for the whole patch</td>
+<td>Paid only for code that changed</td>
+</tr>
+<tr class="even">
+<td>Context window</td>
+<td>A large <code>uv.lock</code> bump can crowd out or truncate the real change</td>
+<td>Stays small regardless of the dependency bump</td>
+</tr>
+<tr class="odd">
+<td>Signal-to-noise</td>
+<td>The agent has to skip generated hunks and may still comment on them</td>
+<td>Generated hunks never appear</td>
+</tr>
+<tr class="even">
+<td>Latency</td>
+<td>Grows with patch size</td>
+<td>Tracks the size of the real change</td>
+</tr>
+<tr class="odd">
+<td>Reproducibility</td>
+<td>Depends on the model following the instruction</td>
+<td>Decided by Git: <code>--stat</code> shows the exact input</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Filtering in Git also keeps the rule in one reviewable place. Adding a new generated artifact, such as <code>*.min.js</code> or <code>poetry.lock</code>, is a one-line change to <code>DIFF_ARGS</code>, not a prompt rewrite.</p>
+<div class="callout callout-style-default callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Warning</span>Excluded is not the same as unchanged
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>The agent can only describe what it receives. If you drop <code>uv.lock</code> without the <code>--name-status</code> header, a commit that bumps dependencies may get a message that never mentions them. Keep the file list, or exclude only files whose content is never worth reading.</p>
+</div>
+</div>
+</section>
+<section id="appendix-topexclude-vs-exclude" class="level2">
+<h2 class="anchored" data-anchor-id="appendix-topexclude-vs-exclude">Appendix: <code>:(top,exclude)</code> vs <code>:(exclude)</code></h2>
+<p>The two differ only in <strong>which directory the exclude pattern is resolved from</strong>:</p>
+<div class="no-border-top-table pb-3">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 30%">
+<col style="width: 22%">
+<col style="width: 48%">
+</colgroup>
+<thead>
+<tr class="header">
+<th></th>
+<th>Resolved from</th>
+<th><code>*.lock</code> run from <code>docs/</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>:(exclude)*.lock</code></td>
+<td>the current directory</td>
+<td>becomes <code>docs/*.lock</code>: only lock files under <code>docs/</code> are dropped</td>
+</tr>
+<tr class="even">
+<td><code>:(top,exclude)*.lock</code> (= <code>':/!*.lock'</code>)</td>
+<td>the repository root</td>
+<td>stays <code>*.lock</code>: lock files anywhere in the repository are dropped</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A repository with three staged files (<code>uv.lock</code>, <code>docs/x.lock</code>, <code>src/app.py</code>), queried from <code>docs/</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> cd docs</span>
+<span id="cb5-2"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git diff <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--cached</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--name-only</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">':(exclude)*.lock'</span></span>
+<span id="cb5-3"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">src/app.py</span></span>
+<span id="cb5-4"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">uv.lock</span></span>
+<span id="cb5-5"></span>
+<span id="cb5-6"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git diff <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--cached</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--name-only</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">':(top,exclude)*.lock'</span></span>
+<span id="cb5-7"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">src/app.py</span></span></code></pre></div></div>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://ohgoshgit.github.io/posts/2026-12-08-git-diff-with-pathspec/figures/top-vs-exclude.svg" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:100.0%"></p>
+</figure>
+</div>
+<p>Why does <code>src/app.py</code> show up at all when you run from <code>docs/</code>? When every pathspec is an exclude, Git adds an implicit “everything” pathspec. For <code>git diff</code> that implicit pathspec covers the <strong>whole repository</strong>, not just the current directory. The exclude patterns, however, are still prefixed with the current directory. So without <code>top</code>, the scope is the whole tree but the exclusion only covers <code>docs/</code>, and the root <code>uv.lock</code> slips through.</p>
+<ul>
+<li>Use <code>:(top,exclude)</code> in scripts, hooks, and aliases that may be called from any directory</li>
+<li>Use plain <code>:(exclude)</code> only when you mean “exclude these, but only under the directory I am in”</li>
+</ul>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">📘 References</h2>
+<ul>
+<li><a href="https://git-scm.com/docs/git-diff">Git Documentation &gt; git-diff</a></li>
+<li><a href="https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-aiddefpathspecapathspec">Git Documentation &gt; gitglossary (pathspec)</a></li>
+<li><a href="https://www.gnu.org/software/bash/manual/bash.html#Shell-Parameter-Expansion">GNU Bash Manual &gt; Shell Parameter Expansion</a></li>
+<li><a href="../../posts/2026-05-14-git-diff-vs-diff-HEAD/index.html">OGG… What’s the difference between <code>git diff</code>, <code>git diff --cached</code>, and <code>git diff HEAD</code>?</a></li>
+<li><a href="../../posts/2026-05-31-git-pathspec/index.html">OGG… What is a git pathspec and how do I use its magic signatures?</a></li>
+</ul>
+
+
+</section>
+
+ ]]></description>
+  <category>git diff</category>
+  <category>pathspec</category>
+  <category>claude code</category>
+  <guid>https://ohgoshgit.github.io/posts/2026-12-08-git-diff-with-pathspec/</guid>
+  <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+</item>
 <item>
   <title>OGG… How do I git clone a specific branch?</title>
   <dc:creator>Ryo Nakagami</dc:creator>
@@ -11155,271 +11617,6 @@ Tip
   <category>principle</category>
   <guid>https://ohgoshgit.github.io/posts/2026-05-10-code-reviewer-principle/</guid>
   <pubDate>Sun, 10 May 2026 00:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>OGG… What kind of Git branch naming convention is commonly used??</title>
-  <dc:creator>Ryo Nakagami</dc:creator>
-  <link>https://ohgoshgit.github.io/posts/2025-09-14-git-branch-naming/</link>
-  <description><![CDATA[ 
-
-
-
-
-
-
-<section id="objectives" class="level2">
-<h2 class="anchored" data-anchor-id="objectives">🔎 Objectives</h2>
-<ul>
-<li>Make branch purpose explicit, collaboration smoother, and automation possible.</li>
-<li>Create clarity, consistency, and traceability in how teams manage code.</li>
-</ul>
-</section>
-<section id="goals" class="level2">
-<h2 class="anchored" data-anchor-id="goals">🎯 Goals</h2>
-<ul>
-<li>Define clear branch categories (feature, fix, release, etc.) with consistent tokens.</li>
-<li>Ensure branch names immediately communicate intent.</li>
-<li>Enable integration with issue trackers and CI/CD pipelines.</li>
-<li>Reduce confusion by standardizing naming across the team.</li>
-</ul>
-</section>
-<section id="guideline" class="level2">
-<h2 class="anchored" data-anchor-id="guideline">📘 Guideline</h2>
-<div class="info-box">
-<div class="info-box-title">
-<p>① Use lowercase letters and hyphens to separate words</p>
-</div>
-<div class="info-contents">
-<ul>
-<li>Branch names should always be lowercase for consistency and avoid conflicts in case-sensitive file systems.</li>
-<li>Hyphens (<code>-</code>) make branch names easier to read than underscores or camelCase.</li>
-</ul>
-</div>
-</div>
-<div id="exm-" class="custom_problem theorem example">
-<p><span class="theorem-title"><strong>Example 1</strong></span> <br></p>
-<ul>
-<li>✅ Example: <code>feat/user-login</code><br>
-</li>
-<li>❌ Avoid: <code>Feat_UserLogin</code>, <code>FeatUserLogin</code></li>
-</ul>
-</div>
-<hr>
-<div class="info-box">
-<div class="info-box-title">
-<p>② Start branch names with a clear token</p>
-</div>
-<div class="info-contents">
-<ul>
-<li>Each branch should begin with a <strong>category token</strong> that defines its purpose.<br>
-</li>
-<li>Common tokens: <code>feat</code> (feature), <code>fix</code> (bug fix), <code>docs</code> (documentation).</li>
-<li>Use slashes <code>/</code> to separate tokens and descriptions</li>
-<li>This makes the branch purpose obvious at a glance.<br>
-</li>
-</ul>
-</div>
-</div>
-<div id="exm-" class="custom_problem theorem example">
-<p><span class="theorem-title"><strong>Example 2</strong></span> <br></p>
-<ul>
-<li>✅ Example: <code>fix/payment-timeout</code><br>
-</li>
-<li>❌ Avoid: <code>payment-timeout</code> (purpose unclear)</li>
-</ul>
-</div>
-<p>This clarity is not only helpful for humans reading the branch list or PRs but also allows Git commands and CI/CD scripts to filter, map, or operate on specific branch types efficiently.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode zsh code-with-copy"><code class="sourceCode zsh"><span id="cb1-1"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># Listing branches by token</span></span>
-<span id="cb1-2"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">git</span> branch <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">--list</span> <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"feature/*"</span></span>
-<span id="cb1-3"></span>
-<span id="cb1-4"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># Pushing or mapping branches with tokens</span></span>
-<span id="cb1-5"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">git</span> push origin <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'refs/heads/feature/*'</span></span>
-<span id="cb1-6"></span>
-<span id="cb1-7"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># Deleting multiple branches by token</span></span>
-<span id="cb1-8"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">git</span> branch <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-D</span> <span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">$(</span><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">git</span> branch <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">--list</span> <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"feature/*"</span><span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">)</span></span></code></pre></div></div>
-<hr>
-<div class="info-box">
-<div class="info-box-title">
-<p>③ Link to issues or tickets when possible</p>
-</div>
-<div class="info-contents">
-<ul>
-<li>If your team uses Jira, GitHub Issues, or another tracker, include the ticket/issue ID.<br>
-</li>
-<li>This improves <strong>traceability</strong> between code, commits, and tasks.<br>
-</li>
-</ul>
-</div>
-</div>
-<div id="exm-" class="custom_problem theorem example">
-<p><span class="theorem-title"><strong>Example 3</strong></span> <br></p>
-<ul>
-<li>✅ Example: <code>feat/123-user-auth</code><br>
-</li>
-<li>❌ Avoid: <code>feat/user-auth</code> (missing link to ticket)</li>
-</ul>
-</div>
-<hr>
-<div class="info-box">
-<div class="info-box-title">
-<p>④ Keep branch names short but descriptive</p>
-</div>
-<div class="info-contents">
-<ul>
-<li>Balance <strong>brevity</strong> with <strong>clarity</strong>.<br>
-</li>
-<li>Avoid overly long names while still describing the intent.<br>
-</li>
-</ul>
-</div>
-</div>
-<p>Long branch names can be very helpful when browsing a list of branches, as they provide more context. However, they can clutter one-line logs, obscuring the visible part of the log.</p>
-<div id="exm-" class="custom_problem theorem example">
-<p><span class="theorem-title"><strong>Example 4</strong></span> <br></p>
-<ul>
-<li>✅ Example: <code>refactor/api-headers</code><br>
-</li>
-<li>❌ Too long: <code>refactor/update-the-way-we-handle-request-headers-in-api</code></li>
-</ul>
-</div>
-<hr>
-<div class="info-box">
-<div class="info-box-title">
-<p>⑤ Maintain consistency across the team</p>
-</div>
-<div class="info-contents">
-<ul>
-<li>All developers must follow the same convention.<br>
-</li>
-<li>Consistency improves collaboration and enables automation in CI/CD.<br>
-</li>
-<li>Document rules in <code>CONTRIBUTING.md</code> or your project wiki.<br>
-</li>
-</ul>
-</div>
-</div>
-<div id="exm-" class="custom_problem theorem example">
-<p><span class="theorem-title"><strong>Example 5</strong></span> <br></p>
-<ul>
-<li>✅ Example: Everyone uses <code>feat/*</code> for features<br>
-</li>
-<li>❌ Avoid: Mixing <code>feature/*</code>, <code>feat/*</code>, <code>new/*</code> (causes chaos)</li>
-</ul>
-</div>
-<hr>
-<section id="branch-naming-convention" class="level3">
-<h3 class="anchored" data-anchor-id="branch-naming-convention">Branch Naming Convention</h3>
-<p><span class="mini-section">Work Branches</span></p>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 25%">
-<col style="width: 75%">
-</colgroup>
-<thead>
-<tr class="header">
-<th><strong>Format</strong></th>
-<th><strong>Purpose / Goal</strong></th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><code>feature/&lt;name&gt;</code></td>
-<td>New feature development</td>
-</tr>
-<tr class="even">
-<td><code>bugfix/&lt;name&gt;</code></td>
-<td>Bug fix</td>
-</tr>
-<tr class="odd">
-<td><code>refactor/&lt;name&gt;</code></td>
-<td>Restructuring code without behavior change</td>
-</tr>
-<tr class="even">
-<td><code>docs/&lt;name&gt;</code></td>
-<td>Documentation updates</td>
-</tr>
-<tr class="odd">
-<td><code>test/&lt;name&gt;</code></td>
-<td>Testing-related work</td>
-</tr>
-<tr class="even">
-<td><code>enh/&lt;name&gt;</code></td>
-<td>Performance enhancements</td>
-</tr>
-</tbody>
-</table>
-<p><span class="mini-section">Lifecycle branches</span></p>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 25%">
-<col style="width: 75%">
-</colgroup>
-<thead>
-<tr class="header">
-<th><strong>Format</strong></th>
-<th><strong>Purpose / Goal</strong></th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><code>release/&lt;version&gt;</code></td>
-<td>Preparing a release</td>
-</tr>
-<tr class="even">
-<td><code>hotfix/&lt;name&gt;</code></td>
-<td>Urgent production fix</td>
-</tr>
-<tr class="odd">
-<td><code>sandbox/&lt;name&gt;</code></td>
-<td>Experimental or prototype work</td>
-</tr>
-</tbody>
-</table>
-</section>
-</section>
-<section id="references" class="level2">
-<h2 class="anchored" data-anchor-id="references">References</h2>
-<ul>
-<li><a href="https://stackoverflow.com/questions/273695/what-are-some-examples-of-commonly-used-practices-for-naming-git-branches">stackoverflow &gt; What are some examples of commonly used practices for naming git branches?</a></li>
-</ul>
-
-
-</section>
-
- ]]></description>
-  <category>git branch</category>
-  <guid>https://ohgoshgit.github.io/posts/2025-09-14-git-branch-naming/</guid>
-  <pubDate>Sun, 14 Sep 2025 00:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>
