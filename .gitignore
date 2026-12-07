@@ -32,3 +32,6 @@ _site/
 _freeze/
 
 **/*.quarto_ipynb
+
+# tikzc
+**/figures/*.png
