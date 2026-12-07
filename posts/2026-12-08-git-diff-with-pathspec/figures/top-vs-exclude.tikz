@@ -1,0 +1,71 @@
+#| mainfont: Noto Sans CJK JP
+\definecolor{navy}{HTML}{0E3666}
+\definecolor{aliceblue}{HTML}{E8F1FE}
+\definecolor{azureblue}{HTML}{428CE6}
+\definecolor{paleskyblue}{HTML}{B4D7FF}
+\definecolor{fontblack}{HTML}{1A1A1A}
+\definecolor{darkgray}{HTML}{575757}
+\definecolor{lightgray}{HTML}{DEDEDE}
+\definecolor{crimsonred}{HTML}{D31804}
+\definecolor{mistyrose}{HTML}{FBE7E6}
+\begin{tikzpicture}[
+    auto, >={Latex[length=2.6mm]}, font=\small, line width=0.7pt,
+    every node/.style={text=fontblack},
+    file/.style={draw=navy, fill=aliceblue, rounded corners=3pt, anchor=west,
+                 minimum height=0.6cm, inner xsep=6pt, font=\small\ttfamily},
+    dir/.style={anchor=west, font=\small\ttfamily\bfseries, text=navy},
+    kept/.style={draw=navy, fill=paleskyblue, rounded corners=3pt,
+                 minimum width=1.9cm, minimum height=0.6cm},
+    dropped/.style={draw=crimsonred, fill=mistyrose, text=crimsonred, rounded corners=3pt,
+                    minimum width=1.9cm, minimum height=0.6cm},
+    excl/.style={draw=crimsonred, dashed, rounded corners=4pt},
+    exlabel/.style={font=\footnotesize\ttfamily, text=crimsonred},
+    scope/.style={draw=paleskyblue, line width=1.2pt, rounded corners=8pt},
+    sclabel/.style={font=\footnotesize, text=darkgray},
+    step/.style={font=\footnotesize\bfseries, text=azureblue},
+    code/.style={font=\small\ttfamily, text=fontblack},
+    note/.style={font=\footnotesize, text=darkgray},
+    cwd/.style={font=\footnotesize\bfseries, text=azureblue, anchor=west},
+    leader/.style={draw=lightgray},
+  ]
+
+  % Two panels: \ox is the x offset of each panel
+  \foreach \ox/\title/\spec/\resolved/\exA/\exB/\exlab/\uv in {
+      0/Without top/{:(exclude)*.lock}/{resolved as docs/*.lock}/-1.25/-2.95/{docs/*.lock}/kept,
+      9.6/With top/{:(top,exclude)*.lock}/{resolved as *.lock (from the root)}/-0.42/-4.65/{*.lock}/dropped} {
+
+    % ---------- header ----------
+    \node[step] at (\ox+3.6, 1.75) {\title};
+    \node[code] at (\ox+3.6, 1.25) {\spec};
+    \node[note] at (\ox+3.6, 0.8) {\resolved};
+
+    % ---------- implicit scope: whole repository ----------
+    \draw[scope] (\ox-0.2, 0.4) rectangle (\ox+5.1, -5.2);
+    \node[sclabel, anchor=north] at (\ox+2.45, -5.3) {implicit scope: whole repository};
+
+    % ---------- tree ----------
+    \node[dir] at (\ox, 0) {repo/};
+    \node[file] (uv)  at (\ox+0.5, -0.85) {uv.lock};
+    \node[dir]  (dd)  at (\ox+0.5, -1.7)  {docs/};
+    \node[cwd]        at (dd.east)        {← cwd};
+    \node[file] (xl)  at (\ox+1.0, -2.55) {x.lock};
+    \node[dir]        at (\ox+0.5, -3.4)  {src/};
+    \node[file] (ap)  at (\ox+1.0, -4.25) {app.py};
+
+    % ---------- exclude range ----------
+    \draw[excl] (\ox+0.3, \exA) rectangle (\ox+4.85, \exB);
+    \node[exlabel, anchor=north east] at (\ox+4.85, \exB-0.02) {excludes \exlab};
+
+    % ---------- results ----------
+    \node[\uv]    (r1) at (\ox+6.5, -0.85) {\uv};
+    \node[dropped] (r2) at (\ox+6.5, -2.55) {dropped};
+    \node[kept]    (r3) at (\ox+6.5, -4.25) {kept};
+    \draw[leader] (uv.east) -- (r1.west);
+    \draw[leader] (xl.east) -- (r2.west);
+    \draw[leader] (ap.east) -- (r3.west);
+  }
+
+  % separator
+  \draw[draw=lightgray] (8.3, 2.0) -- (8.3, -5.6);
+
+\end{tikzpicture}

@@ -1,0 +1,74 @@
+#| mainfont: Noto Sans CJK JP
+\definecolor{navy}{HTML}{0E3666}
+\definecolor{aliceblue}{HTML}{E8F1FE}
+\definecolor{azureblue}{HTML}{428CE6}
+\definecolor{paleskyblue}{HTML}{B4D7FF}
+\definecolor{fontblack}{HTML}{1A1A1A}
+\definecolor{darkgray}{HTML}{575757}
+\definecolor{lightgray}{HTML}{DEDEDE}
+\definecolor{crimsonred}{HTML}{D31804}
+\definecolor{mistyrose}{HTML}{FBE7E6}
+\begin{tikzpicture}[
+    auto, >={Latex[length=2.6mm]}, font=\small, line width=0.7pt,
+    every node/.style={text=fontblack},
+    path/.style={draw=navy, fill=aliceblue, rounded corners=3pt,
+                 minimum width=4.6cm, minimum height=0.8cm, font=\small\ttfamily},
+    kept/.style={draw=navy, fill=paleskyblue, rounded corners=3pt,
+                 minimum width=2.6cm, minimum height=0.8cm},
+    dropped/.style={draw=crimsonred, fill=mistyrose, text=crimsonred, rounded corners=3pt,
+                    minimum width=2.6cm, minimum height=0.8cm},
+    pass/.style={font=\footnotesize, text=darkgray},
+    hit/.style={font=\footnotesize\ttfamily, text=crimsonred},
+    step/.style={font=\footnotesize\bfseries, text=azureblue},
+    head/.style={font=\footnotesize, text=fontblack, align=center},
+    wire/.style={->, draw=navy},
+    rule/.style={draw=lightgray},
+  ]
+
+  % column x positions
+  \def\xA{0}
+  \def\xB{5.6}
+  \def\xC{10.6}
+  \def\xD{15.6}
+
+  % ---------- headers ----------
+  \node[step, anchor=south] at (\xA, 1.55) {Input};
+  \node[head, anchor=north] at (\xA, 1.55) {staged paths\\(\texttt{--cached})};
+  \node[step, anchor=south] at (\xB, 1.55) {Stage 1};
+  \node[head, anchor=north] at (\xB, 1.55) {non-exclude pathspecs:\\none given $\Rightarrow$ every path passes};
+  \node[step, anchor=south] at (\xC, 1.55) {Stage 2};
+  \node[head, anchor=north] at (\xC, 1.55) {exclude pathspecs:\\a match removes the path};
+  \node[step, anchor=south] at (\xD, 1.55) {Output};
+  \node[head, anchor=north] at (\xD, 1.55) {what the\\agent receives};
+
+  \draw[rule] (-2.5, 0.45) -- (16.9, 0.45);
+
+  % ---------- rows ----------
+  \node[path] (p1) at (\xA, -0.3) {src/app.py};
+  \node[path] (p2) at (\xA, -1.4) {docs/figures/flow.svg};
+  \node[path] (p3) at (\xA, -2.5) {uv.lock};
+  \node[path] (p4) at (\xA, -3.6) {package-lock.json};
+
+  \foreach \i in {1,2,3,4} {
+    \node[pass] (a\i) at (\xB, -0.3 - 1.1*\i + 1.1) {✓ passes};
+    \draw[wire] (p\i.east) -- (a\i.west);
+  }
+
+  \node[pass, anchor=west] (b1) at (\xC-2.2, -0.3) {no match};
+  \node[hit, anchor=west] (b2) at (\xC-2.2, -1.4) {:(top,exclude)*.svg};
+  \node[hit, anchor=west] (b3) at (\xC-2.2, -2.5) {:(top,exclude)*.lock};
+  \node[hit, anchor=west] (b4) at (\xC-2.2, -3.6) {:(top,exclude)package-lock.json};
+  \foreach \i in {1,2,3,4} {
+    \draw[wire] (a\i.east) -- (b\i.west);
+  }
+
+  \node[kept]    (c1) at (\xD, -0.3) {kept};
+  \node[dropped] (c2) at (\xD, -1.4) {dropped};
+  \node[dropped] (c3) at (\xD, -2.5) {dropped};
+  \node[dropped] (c4) at (\xD, -3.6) {dropped};
+  \draw[wire] (b1.east) -- (c1.west);
+  \foreach \i in {2,3,4} {
+    \draw[wire, draw=crimsonred] (b\i.east) -- (c\i.west);
+  }
+
+\end{tikzpicture}

@@ -1,0 +1,222 @@
+---
+title: "OGG... How do I pipe `git diff --cached` to an AI agent without the SVG and lock-file noise?"
+author:
+   - name: "Ryo Nakagami"
+     url: https://github.com/RyoNakagami
+date: "2026-12-08"
+date-modified: "2026-12-08"
+categories: [git diff, pathspec, claude code]
+---
+
+::: {.callout-note}
+## TL;DR
+
+- `git diff --cached` prints exactly what the next commit will contain; piping it into `claude -p` gives the agent that patch on stdin
+- Put `:(top,exclude)` pathspecs after `--` so generated files (`*.svg`, `*.lock`, `package-lock.json`) never reach the agent
+- Keep the pathspecs in a bash array and expand it as `"${DIFF_ARGS[@]+"${DIFF_ARGS[@]}"}"` so an empty array survives `set -u` on old bash
+
+:::{.code-area}
+
+```bash
+DIFF_ARGS=(':(top,exclude)*.svg' ':(top,exclude)*.lock' ':(top,exclude)package-lock.json')
+
+git diff --cached -- "${DIFF_ARGS[@]+"${DIFF_ARGS[@]}"}" | claude -p "$PROMPT"
+```
+
+:::
+
+![](./figures/staged-diff-to-agent-flow.svg){fig-align="center" width="100%"}
+
+:::
+
+
+## 🎯 Goal
+
+- [ ] Send only the staged changes that matter to an agent with `claude -p`
+- [ ] Read `git diff --cached -- <pathspec>` and know what each part does
+- [ ] Know why filtering in Git beats telling the agent to "ignore lock files"
+
+
+## 🔎 Objective
+
+You stage a change and ask an agent to draft the commit message or review the patch:
+
+:::{.code-area}
+
+```bash
+git diff --cached | claude -p "Write a Conventional Commits message for this staged diff."
+```
+
+:::
+
+The real change is one line in `src/app.py`. But the same commit also carries a regenerated
+figure and a dependency bump, and `--stat` shows where the bytes go:
+
+```bash
+% git diff --cached --stat
+ docs/figures/flow.svg | 200 +++++++++++++++++++++++++++++++++
+ package-lock.json     |   1 +
+ src/app.py            |   1 +
+ uv.lock               | 300 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 502 insertions(+)
+```
+
+The agent receives 502 lines of `<path d="..."/>` and hashes to find one line of code.
+In this demo repo the patch is 6,631 bytes; with the generated files excluded it is 121 bytes.
+
+
+## Diving into the pipeline
+
+[`git diff --cached`: the patch you are about to commit]{.mini-section}
+
+- `--cached` (synonym: `--staged`) compares the **index** with `HEAD`. Unstaged edits in the
+- see [OGG... What's the difference between `git diff`, `git diff --cached`, and `git diff HEAD`?](../2026-05-14-git-diff-vs-diff-HEAD/index.qmd).
+
+[`--`: everything after this is a pathspec]{.mini-section}
+
+- `--` ends the option list. 
+- Every argument after it is read as a **pathspec**, never as a flag or a revision.
+
+[Exclude pathspecs: how Git decides which files stay]{.mini-section}
+
+- A pathspec limits which paths a command works on. 
+- The full grammar is covered in [OGG... What is a git pathspec and how do I use its magic signatures?](../2026-05-31-git-pathspec/index.qmd).
+
+
+Matching happens in two stages:
+
+1. A path must match at least one **non-exclude** pathspec. If you give none, every path passes,
+   *"as if invoked without any pathspec"* (`man gitglossary`).
+2. The surviving path is checked against every **exclude** pathspec. A match drops it.
+
+![](./figures/exclude-pathspec-filter.svg){fig-align="center" width="96%"}
+
+So a list made only of excludes means "the whole staged diff, minus these". No `.` is needed in front.
+
+::: {.callout-warning}
+## Without `top`, exclude patterns are relative to your current directory
+
+A pathspec is resolved against the directory you run the command from. Run from `docs/`,
+`':(exclude)*.lock'` only excludes lock files under `docs/`, so the root `uv.lock` goes back into the diff:
+
+```bash
+% cd docs
+% git diff --cached --stat -- ':(exclude)*.svg' ':(exclude)*.lock' ':(exclude)package-lock.json'
+ package-lock.json |   1 +
+ src/app.py        |   1 +
+ uv.lock           | 300 ++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 302 insertions(+)
+```
+
+Add `top` (`:(top,exclude)*.lock`, or the short form `':/!*.lock'`) so the pattern is resolved from
+the repository root no matter where the script runs. See
+[Appendix: `:(top,exclude)` vs `:(exclude)`](#appendix-topexclude-vs-exclude) for a side-by-side comparison.
+:::
+
+Note that `*.svg` matches `docs/figures/flow.svg` even though the file sits two directories
+deep: without `glob` magic, `*` in a pathspec also matches `/`.
+
+[`"${DIFF_ARGS[@]+"${DIFF_ARGS[@]}"}"`: an empty array that doesn't crash]{.mini-section}
+
+The pathspecs live in a bash array, not a string. A string like `DIFF_ARGS=":(exclude)*.svg :(exclude)*.lock"`
+would be word-split and glob-expanded by the shell. `"${DIFF_ARGS[@]}"` passes each element through
+as exactly one argument.
+
+The problem is the empty array. Under `set -u`, bash 4.3 and older (including macOS's
+`/bin/bash` 3.2) treat `"${DIFF_ARGS[@]}"` on an empty array as an unset variable and abort.
+`${var+word}` expands to `word` only when `var` is set, which gives a guard:
+
+![](./figures/array-plus-expansion.svg){fig-align="center" width="100%"}
+
+:::{.no-border-top-table .pb-3}
+
+| `DIFF_ARGS` | Expansion | Command Git sees |
+|---|---|---|
+| `(':(top,exclude)*.svg' ':(top,exclude)*.lock')` | two words, each quoted | `git diff --cached -- ':(top,exclude)*.svg' ':(top,exclude)*.lock'` |
+| `()` | zero words (not one empty `""`) | `git diff --cached --` → full staged diff |
+: {tbl-colwidths="[34,22,44]"}
+
+:::
+
+The empty case yields **zero** arguments rather than one empty string. An empty string would
+be an invalid pathspec, so `git diff --cached --` simply means "no pathspec" and prints the full
+staged diff. On bash 4.4 and later, plain `"${DIFF_ARGS[@]}"` already behaves this way. The guard
+only costs a few characters and keeps the script working on the bash that ships with macOS.
+
+
+## Why filter before the agent sees the diff
+
+You could leave the diff alone and add "ignore lock files and SVGs" to the prompt. The agent would
+still receive every byte:
+
+:::{.no-border-top-table .pb-3}
+
+| | Prompt says "ignore lock files" | Exclude pathspec |
+|---|---|---|
+| Input tokens / cost | Paid for the whole patch | Paid only for code that changed |
+| Context window | A large `uv.lock` bump can crowd out or truncate the real change | Stays small regardless of the dependency bump |
+| Signal-to-noise | The agent has to skip generated hunks and may still comment on them | Generated hunks never appear |
+| Latency | Grows with patch size | Tracks the size of the real change |
+| Reproducibility | Depends on the model following the instruction | Decided by Git: `--stat` shows the exact input |
+: {tbl-colwidths="[22,39,39]"}
+
+:::
+
+Filtering in Git also keeps the rule in one reviewable place. Adding a new generated artifact,
+such as `*.min.js` or `poetry.lock`, is a one-line change to `DIFF_ARGS`, not a prompt rewrite.
+
+::: {.callout-warning}
+## Excluded is not the same as unchanged
+
+The agent can only describe what it receives. If you drop `uv.lock` without the `--name-status`
+header, a commit that bumps dependencies may get a message that never mentions them. Keep the
+file list, or exclude only files whose content is never worth reading.
+:::
+
+
+## Appendix: `:(top,exclude)` vs `:(exclude)`
+
+The two differ only in **which directory the exclude pattern is resolved from**:
+
+:::{.no-border-top-table .pb-3}
+
+| | Resolved from | `*.lock` run from `docs/` |
+|---|---|---|
+| `:(exclude)*.lock` | the current directory | becomes `docs/*.lock`: only lock files under `docs/` are dropped |
+| `:(top,exclude)*.lock` (= `':/!*.lock'`) | the repository root | stays `*.lock`: lock files anywhere in the repository are dropped |
+: {tbl-colwidths="[30,22,48]"}
+
+:::
+
+A repository with three staged files (`uv.lock`, `docs/x.lock`, `src/app.py`), queried from `docs/`:
+
+```bash
+% cd docs
+% git diff --cached --name-only -- ':(exclude)*.lock'
+src/app.py
+uv.lock
+
+% git diff --cached --name-only -- ':(top,exclude)*.lock'
+src/app.py
+```
+
+![](./figures/top-vs-exclude.svg){fig-align="center" width="100%"}
+
+Why does `src/app.py` show up at all when you run from `docs/`? When every pathspec is an exclude,
+Git adds an implicit "everything" pathspec. For `git diff` that implicit pathspec covers the
+**whole repository**, not just the current directory. The exclude patterns, however, are still
+prefixed with the current directory. So without `top`, the scope is the whole tree but the
+exclusion only covers `docs/`, and the root `uv.lock` slips through.
+
+- Use `:(top,exclude)` in scripts, hooks, and aliases that may be called from any directory
+- Use plain `:(exclude)` only when you mean "exclude these, but only under the directory I am in"
+
+
+📘 References
+---------
+
+- [Git Documentation > git-diff](https://git-scm.com/docs/git-diff)
+- [Git Documentation > gitglossary (pathspec)](https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-aiddefpathspecapathspec)
+- [GNU Bash Manual > Shell Parameter Expansion](https://www.gnu.org/software/bash/manual/bash.html#Shell-Parameter-Expansion)
+- [OGG... What's the difference between `git diff`, `git diff --cached`, and `git diff HEAD`?](../2026-05-14-git-diff-vs-diff-HEAD/index.qmd)
+- [OGG... What is a git pathspec and how do I use its magic signatures?](../2026-05-31-git-pathspec/index.qmd)

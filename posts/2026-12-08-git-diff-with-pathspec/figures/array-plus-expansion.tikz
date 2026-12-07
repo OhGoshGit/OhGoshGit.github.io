@@ -1,0 +1,57 @@
+#| mainfont: Noto Sans CJK JP
+\definecolor{navy}{HTML}{0E3666}
+\definecolor{aliceblue}{HTML}{E8F1FE}
+\definecolor{azureblue}{HTML}{428CE6}
+\definecolor{paleskyblue}{HTML}{B4D7FF}
+\definecolor{fontblack}{HTML}{1A1A1A}
+\definecolor{darkgray}{HTML}{575757}
+\definecolor{lightgray}{HTML}{DEDEDE}
+\definecolor{crimsonred}{HTML}{D31804}
+\definecolor{mistyrose}{HTML}{FBE7E6}
+\begin{tikzpicture}[
+    auto, >={Latex[length=2.6mm]}, font=\small, line width=0.7pt,
+    every node/.style={text=fontblack},
+    block/.style={draw=navy, fill=aliceblue, rounded corners=3pt,
+                  align=center, minimum height=1.1cm, inner sep=5pt},
+    accent/.style={block, fill=paleskyblue},
+    ng/.style={block, draw=crimsonred, fill=mistyrose},
+    ask/.style={draw=navy, fill=white, diamond, aspect=2.2,
+                align=center, inner sep=2pt},
+    note/.style={font=\footnotesize, text=darkgray, align=center},
+    sig/.style={font=\footnotesize, text=darkgray, inner sep=2pt},
+    wire/.style={->, draw=navy},
+  ]
+
+  % ---------- input ----------
+  \node[accent, minimum width=5.6cm] (in)
+        {\texttt{"\$\{DIFF\_ARGS[@]+"\$\{DIFF\_ARGS[@]\}"\}"}};
+  \node[ask, right=1.3cm of in] (q) {\texttt{DIFF\_ARGS} has\\$\geq 1$ element?};
+
+  % ---------- yes branch ----------
+  \node[block, minimum width=5.4cm, anchor=west] (yes) at ($(q.east)+(1.5,1.3)$)
+        {expands to \texttt{"\$\{DIFF\_ARGS[@]\}"}\\one word per element};
+  \node[block, minimum width=6.4cm, right=1.3cm of yes] (cmdyes)
+        {\texttt{git diff --cached --}\\\texttt{':(top,exclude)*.svg' ...}};
+  \node[note, below=2mm of cmdyes] {filtered diff};
+
+  % ---------- no branch ----------
+  \node[block, minimum width=5.4cm, anchor=west] (no) at ($(q.east)+(1.5,-1.3)$)
+        {expands to nothing\\zero words, not an empty \texttt{""}};
+  \node[block, minimum width=6.4cm, right=1.3cm of no] (cmdno)
+        {\texttt{git diff --cached --}};
+  \node[note, below=2mm of cmdno] {full staged diff, no error};
+
+  % ---------- anti-pattern ----------
+  \node[ng, minimum width=5.6cm, below=2.2cm of in] (bad)
+        {plain \texttt{"\$\{DIFF\_ARGS[@]\}"} + \texttt{set -u}\\on bash $\leq$ 4.3 (macOS \texttt{/bin/bash} 3.2)};
+  \node[note, text=crimsonred, below=2mm of bad] {empty array $\Rightarrow$\\\texttt{DIFF\_ARGS[@]: unbound variable}};
+
+  % ---------- wires ----------
+  \draw[wire] (in) -- (q);
+  \draw[wire] (q.north) |- node[sig, pos=0.75, above] {yes} (yes.west);
+  \draw[wire] (q.south) |- node[sig, pos=0.75, below] {no} (no.west);
+  \draw[wire] (yes) -- (cmdyes);
+  \draw[wire] (no) -- (cmdno);
+  \draw[->, draw=darkgray, dashed] (bad.north) -- node[sig, right] {fix: wrap in \texttt{\$\{...+...\}}} (in.south);
+
+\end{tikzpicture}
