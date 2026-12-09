@@ -1,0 +1,284 @@
+---
+title: "OGG... How do I ignore `figures/*.png` in every directory, including the PNGs Git already tracks?"
+author:
+   - name: "Ryo Nakagami"
+     url: https://github.com/RyoNakagami
+date: "2026-12-09"
+date-modified: "2026-12-09"
+categories: [gitignore, git rm]
+---
+
+
+::: {.callout-note}
+## TL;DRs
+
+- `**/figures/*.png` ignores PNGs directly under **any** `figures/` directory
+- If `figures/` has subdirectories, use `**/figures/**/*.png`
+- `**figures/*.png` (no slash after `**`) only works at the repository root
+
+:::{.code-area}
+
+```bash
+# .gitignore
+# ---- tikzc cache ----
+**/figures/**/*.png
+```
+
+```bash
+# untrack every PNG under any figures/ (the files stay on disk)
+git rm --cached -- ':(glob)**/figures/**/*.png' && git commit -m "chore: untrack generated figure PNGs"
+```
+
+:::
+
+![](./figures/tracked-vs-ignored.svg){fig-align="center" width="100%"}
+
+:::
+
+
+## 🎯 Goal
+
+- [ ] Write a `.gitignore` pattern that matches `figures/*.png` at any depth
+- [ ] Know why `figures/*.png` and `**figures/*.png` miss nested directories
+- [ ] Stop tracking PNGs that were committed before the pattern existed, without deleting them from disk
+
+
+## 🔎 Objective
+
+`tikzc` compiles each `.tikz` source into an SVG and a PNG next to it. The SVG goes into the
+post and the PNG is only a preview, so it should stay out of the repository:
+
+```default
+posts/
+├── 2026-12-08-git-diff-with-pathspec/
+│   └── figures/
+│       ├── top-vs-exclude.tikz
+│       ├── top-vs-exclude.svg
+│       └── top-vs-exclude.png      ← ignore
+└── 2026-12-09-gitignored-pattern/
+    └── figures/
+        ├── tracked-vs-ignored.tikz
+        ├── tracked-vs-ignored.svg
+        └── tracked-vs-ignored.png  ← ignore
+```
+
+There are two problems:
+
+1. `figures/` sits at a different depth in every post, so the pattern has to match at any depth
+2. Some PNGs were committed before the rule existed. After you add the rule, `git status` still
+   shows them as ` M` every time `tikzc` rebuilds them
+
+
+## Which pattern matches which path
+
+A test repository with four PNGs, checked with `git check-ignore` (Git 2.43):
+
+:::{.no-border-top-table .fit-table}
+
+| Pattern | `figures/root.png` | `myfigures/m.png` | `posts/a/figures/x.png` | `posts/b/figures/sub/z.png` |
+|---|---|---|---|---|
+| `figures/*.png` | ignored | – | – | – |
+| `**figures/*.png` | ignored | **ignored** | – | – |
+| `**/figures/*.png` | ignored | – | ignored | – |
+| `**/figures/**/*.png` | ignored | – | ignored | ignored |
+: {tbl-colwidths="[24,19,19,19,19]"}
+
+:::
+
+Three rules from the [Pattern Format](https://git-scm.com/docs/gitignore#_pattern_format) section of
+`gitignore(5)` explain the table.
+
+[Rule 1: a slash in the middle anchors the pattern]{.mini-section}
+
+> If there is a separator at the beginning or middle (or both) of the pattern, then the pattern is
+> relative to the directory level of the particular .gitignore file itself. Otherwise the pattern may
+> also match at any level below the .gitignore level.
+
+`figures/*.png` has a slash in the middle, so it is anchored to the root, just like `/figures/*.png`.
+It never matches `posts/a/figures/x.png`. This is the same anchoring rule as in
+[OGG... What's the difference between `hoge/` and `/hoge/` in .gitignore?](../2026-10-23-gitginore-tips/index.qmd).
+
+[Rule 2: `*` does not cross `/`]{.mini-section}
+
+> An asterisk "`*`" matches anything except a slash.
+
+So `figures/*.png` matches `figures/a.png` but not `figures/sub/a.png`. The same applies to the
+`*.png` at the end of `**/figures/*.png`, which is why that pattern misses `posts/b/figures/sub/z.png`.
+
+[Rule 3: `**` is special only next to a slash]{.mini-section}
+
+> - A leading "`**`" followed by a slash means match in all directories.
+> - A slash followed by two consecutive asterisks then a slash matches zero or more directories.
+>   For example, "`a/**/b`" matches "`a/b`", "`a/x/b`", "`a/x/y/b`" and so on.
+> - Other consecutive asterisks are considered regular asterisks, as described above.
+
+- `**/figures/*.png`: the leading `**/` means any directory, so `figures/` can be at any depth
+- `**/figures/**/*.png`: the middle `/**/` also matches zero directories, so files directly under
+  `figures/` match too. You do not need a separate `**/figures/*.png` line
+- `**figures/*.png`: `**` is not followed by a slash, so it falls back to a plain `*`. The pattern is
+  just `*figures/*.png`:
+  - it has a middle slash, so Rule 1 anchors it to the root
+  - its first `*` cannot cross `/` (Rule 2), so it cannot reach `posts/a/figures/`
+  - it matches any root directory that **ends** in `figures`, so `myfigures/m.png` is ignored by accident
+
+::: {.callout-tip}
+## Check a pattern before you trust it
+
+`git check-ignore -v` prints the file, line, and pattern that matched. Add `--no-index` to test paths
+that are already tracked:
+
+```bash
+% git check-ignore --no-index -v posts/b/figures/sub/z.png
+.gitignore:1:**/figures/**/*.png	posts/b/figures/sub/z.png
+```
+
+No output means the path is not ignored.
+:::
+
+
+## Why already tracked PNGs ignore `.gitignore`
+
+The first lines of `gitignore(5)` say it directly:
+
+> A gitignore file specifies intentionally untracked files that Git should ignore.
+> Files already tracked by Git are not affected.
+
+Git reads `.gitignore` only to decide what to do with paths that have **no index entry**. A PNG that
+was committed earlier already has an index entry, so Git compares it with the index like any other
+tracked file. When `tikzc` rebuilds it, the change shows up, and `git add .` stages it again.
+
+![](./figures/tracked-vs-ignored.svg){fig-align="center" width="100%"}
+
+To let the pattern take effect, remove the index entry and keep the file on disk.
+
+
+### Solution: `git rm --cached`
+
+`git rm --cached <path>` removes `<path>` from the index only. The working tree file stays where it
+is. After you commit, the path is untracked, and `.gitignore` now applies to it.
+
+![](./figures/rm-cached-three-trees.svg){fig-align="center" width="100%"}
+
+<strong > &#9654;&nbsp; Steps</strong>
+
+1. Add the pattern to `.gitignore`
+2. Preview which files will be untracked (`-n` is a dry run)
+3. Remove them from the index
+4. Commit the deletions together with `.gitignore`
+
+<strong > &#9654;&nbsp; Commands</strong>
+
+:::{.code-area}
+
+```bash
+echo '**/figures/**/*.png' >> .gitignore
+
+git rm --cached -n -- ':(glob)**/figures/**/*.png'   # dry run
+git rm --cached    -- ':(glob)**/figures/**/*.png'
+
+git add .gitignore
+git commit -m "chore(gitignore): untrack generated figure PNGs"
+```
+
+
+```bash
+% git rm --cached -- ':(glob)**/figures/**/*.png'
+rm 'posts/a/figures/x.png'
+rm 'posts/b/figures/sub/z.png'
+rm 'posts/b/figures/y.png'
+% git status --short
+D  posts/a/figures/x.png
+D  posts/b/figures/sub/z.png
+D  posts/b/figures/y.png
+?? .gitignore
+% ls posts/b/figures/sub
+z.png
+```
+
+:::
+
+`D ` in the first column means the deletion is staged. `ls` shows the file is still on disk.
+
+[Why `:(glob)`]{.mini-section}
+
+The argument after `--` is a **pathspec**, not a `.gitignore` pattern. Without magic, a pathspec `*`
+also matches `/`, and `**` has no special meaning. `:(glob)` switches the pathspec to the same rules
+as `.gitignore`: `*` stops at `/`, and `**/` and `/**/` match any number of directories. The pattern
+then selects exactly the same files that `.gitignore` will ignore. Quote the pathspec so the shell
+does not expand `*` first.
+See [OGG... What is a git pathspec and how do I use its magic signatures?](../2026-05-31-git-pathspec/index.qmd)
+for the full grammar.
+
+[One-liner: untrack everything `.gitignore` now ignores]{.mini-section}
+
+If you do not want to repeat the pattern, ask Git which tracked files your ignore rules match:
+
+:::{.code-area}
+
+```bash
+git ls-files -ci --exclude-standard -z | xargs -0 -r git rm --cached --
+```
+
+:::
+
+:::{.no-border-top-table .pb-3}
+
+| Part | Meaning |
+|---|---|
+| `git ls-files -c` | list tracked files (the index) |
+| `-i --exclude-standard` | keep only those matched by `.gitignore`, `.git/info/exclude`, and `core.excludesFile`. `-i` alone fails with `fatal: ls-files --ignored needs some exclude pattern` |
+| `-z` / `xargs -0` | separate paths with NUL, so spaces and quotes in file names survive |
+| `xargs -r` | GNU xargs: do not run `git rm` when the list is empty. Without it, `git rm --cached --` fails with `fatal: No pathspec was given`. BSD/macOS xargs skips empty input by default |
+: {tbl-colwidths="[28,72]"}
+
+:::
+
+This covers **every** ignore rule, not only `figures/`. Run it once without `git rm`
+(`git ls-files -ci --exclude-standard`) and read the list before you remove anything. In this blog's
+repository, the list also includes project skills that are meant to stay tracked, because a local
+exclude rule matches them:
+
+```bash
+% git ls-files -ci --exclude-standard
+.claude/skills/mermaid-palette/SKILL.md
+.claude/skills/write-blog-post/SKILL.md
+.claude/skills/write-tikzc/SKILL.md
+% git check-ignore --no-index -v .claude/skills/write-tikzc/SKILL.md
+.git/info/exclude:8:.claude/	.claude/skills/write-tikzc/SKILL.md
+```
+
+Piping that list into `git rm --cached` would untrack them too. When you only mean `figures/`, use the
+`:(glob)` pathspec.
+
+
+
+## 📘 Glossary
+
+::: {.glossary-container}
+
+```yml
+- def: Tracked file
+  description: |
+    A file with an entry in the index. Git compares it with the index on every `git status`, whether or not a `.gitignore` pattern matches it.
+
+- def: Index (staging area)
+  description: |
+    The snapshot `git add` writes to and `git commit` turns into a commit.`git rm --cached` removes an entry from here and leaves the workingtree untouched.
+
+- def: Pathspec
+  description: |
+    The pattern syntax Git commands use to select paths (`git rm`, `git add`,`git ls-files`, ...). Separate from `.gitignore` syntax; `:(glob)` makes`*` and `**` behave the way they do in `.gitignore`.
+```
+
+:::
+
+
+📘 References
+---------
+
+- [Git Documentation > gitignore](https://git-scm.com/docs/gitignore)
+- [Git Documentation > git-rm](https://git-scm.com/docs/git-rm)
+- [Git Documentation > git-ls-files](https://git-scm.com/docs/git-ls-files)
+- [OGG... What's the difference between `hoge/` and `/hoge/` in .gitignore?](../2026-10-23-gitginore-tips/index.qmd)
+- [OGG... What is a git pathspec and how do I use its magic signatures?](../2026-05-31-git-pathspec/index.qmd)
+- [tikzc](https://github.com/RyoNakagami/tikzc)

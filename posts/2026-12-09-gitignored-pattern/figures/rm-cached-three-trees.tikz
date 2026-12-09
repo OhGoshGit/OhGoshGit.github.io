@@ -1,0 +1,63 @@
+#| mainfont: Noto Sans CJK JP
+\definecolor{navy}{HTML}{0E3666}
+\definecolor{aliceblue}{HTML}{E8F1FE}
+\definecolor{azureblue}{HTML}{428CE6}
+\definecolor{paleskyblue}{HTML}{B4D7FF}
+\definecolor{fontblack}{HTML}{1A1A1A}
+\definecolor{darkgray}{HTML}{575757}
+\definecolor{lightgray}{HTML}{DEDEDE}
+\definecolor{crimsonred}{HTML}{D31804}
+\definecolor{mistyrose}{HTML}{FBE7E6}
+\begin{tikzpicture}[
+    auto, >={Latex[length=2.6mm]}, font=\small, line width=0.7pt,
+    every node/.style={text=fontblack},
+    file/.style={draw=navy, fill=aliceblue, rounded corners=3pt,
+                 minimum width=2.6cm, minimum height=0.8cm, font=\small\ttfamily},
+    gone/.style={draw=darkgray, dashed, fill=white, rounded corners=3pt, text=darkgray,
+                 minimum width=2.6cm, minimum height=0.8cm, font=\small},
+    head/.style={font=\small\bfseries, text=navy, align=center},
+    step/.style={font=\footnotesize\bfseries, text=azureblue, align=right, anchor=east},
+    status/.style={font=\footnotesize\ttfamily, text=fontblack, anchor=west},
+    note/.style={font=\footnotesize, text=darkgray, anchor=west},
+    rule/.style={draw=lightgray},
+  ]
+
+  \def\xW{3.2}
+  \def\xI{6.6}
+  \def\xH{10.0}
+  \def\xS{12.0}
+
+  % ---------- headers ----------
+  \node[head] at (\xW, 0.9) {working tree};
+  \node[head] at (\xI, 0.9) {index};
+  \node[head] at (\xH, 0.9) {HEAD};
+  \node[head, anchor=west] at (\xS, 0.9) {\texttt{git status --short}};
+  \draw[rule] (-1.0, 0.45) -- (17.8, 0.45);
+
+  % ---------- row 1: before ----------
+  \node[step] at (1.6, -0.3) {before};
+  \node[file] at (\xW, -0.3) {x.png};
+  \node[file] at (\xI, -0.3) {x.png};
+  \node[file] at (\xH, -0.3) {x.png};
+  \node[status] at (\xS, -0.45) {\textcolor{crimsonred}{\ M} posts/a/figures/x.png};
+  \node[note] at (\xS, 0.0) {tracked: every rebuild shows up};
+
+  % ---------- row 2: git rm --cached ----------
+  \node[step] at (1.6, -1.6) {\texttt{git rm}\\\texttt{--cached}};
+  \node[file] at (\xW, -1.6) {x.png};
+  \node[gone] (g2) at (\xI, -1.6) {removed};
+  \node[file] at (\xH, -1.6) {x.png};
+  \node[status] at (\xS, -1.75) {D\ \ posts/a/figures/x.png};
+  \node[note] at (\xS, -1.3) {staged deletion, file stays on disk};
+
+  % ---------- row 3: git commit ----------
+  \node[step] at (1.6, -2.9) {\texttt{git commit}};
+  \node[file] at (\xW, -2.9) {x.png};
+  \node[gone] at (\xI, -2.9) {—};
+  \node[gone] at (\xH, -2.9) {—};
+  \node[status] at (\xS, -3.05) {\textcolor{darkgray}{(clean; \texttt{--ignored} shows \texttt{!!})}};
+  \node[note] at (\xS, -2.6) {untracked, so \texttt{.gitignore} hides it};
+
+  \draw[rule] (-1.0, -0.95) -- (17.8, -0.95);
+  \draw[rule] (-1.0, -2.25) -- (17.8, -2.25);
+\end{tikzpicture}
