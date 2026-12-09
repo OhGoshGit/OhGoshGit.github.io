@@ -53,16 +53,20 @@ ul.task-list li input[type="checkbox"] {
 }
 
 /* Opt-in: fit a wide table of inline code (paths, patterns) into the body column.
-   Columns are sized by content (overriding tbl-colwidths), code is set smaller,
-   and code wraps mid-token only as a last resort. */
+   Columns are sized by content (overriding tbl-colwidths) and code is set smaller
+   but never broken mid-token; on narrow screens the table scrolls sideways
+   inside the body instead of spilling into the sidebar. */
+.fit-table {
+  overflow-x: auto;
+}
+
 .fit-table table col {
   width: auto !important;
 }
 
 .fit-table table code {
-  font-size: 0.8em;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  font-size: 0.75em;
+  white-space: nowrap;
 }
 
 
