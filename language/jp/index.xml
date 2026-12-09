@@ -51,6 +51,7 @@
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">%%{init: { 'logLevel': 'debug', 'theme': 'base',
             'themeVariables': {
                 'git0': '#2c6cb0',
@@ -1621,6 +1622,7 @@ font-style: inherit;">&gt;</span> .git/info/sparse-checkout</span></code></pre><
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">sequenceDiagram
     participant Before as commit-id A
     participant Working as Working Area
@@ -2814,6 +2816,7 @@ font-style: inherit;">=</span>vimdiff</span></code></pre></div></div>
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-branch-development-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <div>
+
 <pre class="mermaid mermaid-js" data-label="fig-branch-development">%%{init: { 'logLevel': 'debug', 'theme': 'base', 
             'gitGraph': {'rotateCommitLabel': true,
                          'mainBranchName': 'main'}}}%%
@@ -2932,6 +2935,7 @@ font-style: inherit;">git</span> rebase main</span></code></pre></div></div>
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-branch-development-after-rebase-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <div>
+
 <pre class="mermaid mermaid-js" data-label="fig-branch-development-after-rebase">%%{init: { 'logLevel': 'debug', 'theme': 'base', 
             'gitGraph': {'rotateCommitLabel': true,
                          'mainBranchName': 'main'}}}%%
@@ -3030,6 +3034,7 @@ font-style: inherit;">--abort</span></span></code></pre></div></div>
 <div class="cell-output-display">
 <div id="git-rebase-undo-initial-setup">
 <div>
+
 <pre class="mermaid mermaid-js" data-label="git-rebase-undo-initial-setup">%%{init: { 'logLevel': 'debug', 'theme': 'base', 
             'gitGraph': {'rotateCommitLabel': true,
                          'mainBranchName': 'main'}}}%%
@@ -3166,6 +3171,7 @@ font-style: inherit;">git</span> rebase main</span></code></pre></div></div>
 <div class="cell-output-display">
 <div id="git-rebase-undo-rebase">
 <div>
+
 <pre class="mermaid mermaid-js" data-label="git-rebase-undo-rebase">%%{init: { 'logLevel': 'debug', 'theme': 'base', 
             'gitGraph': {'rotateCommitLabel': true,
                          'mainBranchName': 'main'}}}%%
@@ -4291,6 +4297,7 @@ font-style: inherit;">'git push --help'</span> for details.</span></code></pre><
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">%%{init: { 'logLevel': 'debug', 'theme': 'base', 
             'gitGraph': {'rotateCommitLabel': true,
                          'mainBranchName': 'local'}}}%%
@@ -4314,6 +4321,7 @@ font-style: inherit;">'git push --help'</span> for details.</span></code></pre><
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">%%{init: { 'logLevel': 'debug', 'theme': 'base', 
             'gitGraph': {'rotateCommitLabel': true,
                          'mainBranchName': 'local'}}}%%
@@ -4434,6 +4442,7 @@ font-style: inherit;">--continue</span></span></code></pre></div></div>
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">%%{init: { 'logLevel': 'debug', 'theme': 'base', 
             'gitGraph': {'rotateCommitLabel': true,
                          'mainBranchName': 'local'}}}%%
@@ -4592,6 +4601,7 @@ font-style: inherit;">-m</span> future-inverse-matrix-calculation feature/invers
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">%%{init: { 'logLevel': 'debug', 'theme': 'base', 'gitGraph': {'rotateCommitLabel': true}} }%%
     gitGraph
        commit id: "813faa2"
@@ -4612,6 +4622,7 @@ font-style: inherit;">-m</span> future-inverse-matrix-calculation feature/invers
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">%%{init: { 'logLevel': 'debug', 'theme': 'base', 'gitGraph': {'rotateCommitLabel': true}} }%%
     gitGraph
        commit id: "813faa2"

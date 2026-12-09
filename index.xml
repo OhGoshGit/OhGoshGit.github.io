@@ -10,7 +10,510 @@
 <atom:link href="https://ohgoshgit.github.io/index.xml" rel="self" type="application/rss+xml"/>
 <description></description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Tue, 08 Dec 2026 00:00:00 GMT</lastBuildDate>
+<lastBuildDate>Wed, 09 Dec 2026 00:00:00 GMT</lastBuildDate>
+<item>
+  <title>OGG… How do I ignore figures/*.png in every directory, including the PNGs Git already tracks?</title>
+  <dc:creator>Ryo Nakagami</dc:creator>
+  <link>https://ohgoshgit.github.io/posts/2026-12-09-gitignored-pattern/</link>
+  <description><![CDATA[ 
+
+
+
+
+
+
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>TL;DRs
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ul>
+<li><code>**/figures/*.png</code> ignores PNGs directly under <strong>any</strong> <code>figures/</code> directory</li>
+<li>If <code>figures/</code> has subdirectories, use <code>**/figures/**/*.png</code></li>
+<li><code>**figures/*.png</code> (no slash after <code>**</code>) only works at the repository root</li>
+</ul>
+<div class="code-area">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># .gitignore</span></span>
+<span id="cb1-2"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># ---- tikzc cache ----</span></span>
+<span id="cb1-3"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">**/figures/**/*.png</span></span></code></pre></div></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># untrack every PNG under any figures/ (the files stay on disk)</span></span>
+<span id="cb2-2"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> rm <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--cached</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">':(glob)**/figures/**/*.png'</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">&amp;&amp;</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> commit <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-m</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"chore: untrack generated figure PNGs"</span></span></code></pre></div></div>
+</div>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://ohgoshgit.github.io/posts/2026-12-09-gitignored-pattern/figures/tracked-vs-ignored.svg" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:100.0%"></p>
+</figure>
+</div>
+</div>
+</div>
+<section id="goal" class="level2">
+<h2 class="anchored" data-anchor-id="goal">🎯 Goal</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Write a <code>.gitignore</code> pattern that matches <code>figures/*.png</code> at any depth</label></li>
+<li><label><input type="checkbox">Know why <code>figures/*.png</code> and <code>**figures/*.png</code> miss nested directories</label></li>
+<li><label><input type="checkbox">Stop tracking PNGs that were committed before the pattern existed, without deleting them from disk</label></li>
+</ul>
+</section>
+<section id="objective" class="level2">
+<h2 class="anchored" data-anchor-id="objective">🔎 Objective</h2>
+<p><code>tikzc</code> compiles each <code>.tikz</code> source into an SVG and a PNG next to it. The SVG goes into the post and the PNG is only a preview, so it should stay out of the repository:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode default code-with-copy"><code class="sourceCode default"><span id="cb3-1">posts/</span>
+<span id="cb3-2">├── 2026-12-08-git-diff-with-pathspec/</span>
+<span id="cb3-3">│   └── figures/</span>
+<span id="cb3-4">│       ├── top-vs-exclude.tikz</span>
+<span id="cb3-5">│       ├── top-vs-exclude.svg</span>
+<span id="cb3-6">│       └── top-vs-exclude.png      ← ignore</span>
+<span id="cb3-7">└── 2026-12-09-gitignored-pattern/</span>
+<span id="cb3-8">    └── figures/</span>
+<span id="cb3-9">        ├── tracked-vs-ignored.tikz</span>
+<span id="cb3-10">        ├── tracked-vs-ignored.svg</span>
+<span id="cb3-11">        └── tracked-vs-ignored.png  ← ignore</span></code></pre></div></div>
+<p>There are two problems:</p>
+<ol type="1">
+<li><code>figures/</code> sits at a different depth in every post, so the pattern has to match at any depth</li>
+<li>Some PNGs were committed before the rule existed. After you add the rule, <code>git status</code> still shows them as <code>M</code> every time <code>tikzc</code> rebuilds them</li>
+</ol>
+</section>
+<section id="which-pattern-matches-which-path" class="level2">
+<h2 class="anchored" data-anchor-id="which-pattern-matches-which-path">Which pattern matches which path</h2>
+<p>A test repository with four PNGs, checked with <code>git check-ignore</code> (Git 2.43):</p>
+<div class="no-border-top-table fit-table">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 24%">
+<col style="width: 19%">
+<col style="width: 19%">
+<col style="width: 19%">
+<col style="width: 19%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Pattern</th>
+<th><code>figures/root.png</code></th>
+<th><code>myfigures/m.png</code></th>
+<th><code>posts/a/figures/x.png</code></th>
+<th><code>posts/b/figures/sub/z.png</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>figures/*.png</code></td>
+<td>ignored</td>
+<td>–</td>
+<td>–</td>
+<td>–</td>
+</tr>
+<tr class="even">
+<td><code>**figures/*.png</code></td>
+<td>ignored</td>
+<td><strong>ignored</strong></td>
+<td>–</td>
+<td>–</td>
+</tr>
+<tr class="odd">
+<td><code>**/figures/*.png</code></td>
+<td>ignored</td>
+<td>–</td>
+<td>ignored</td>
+<td>–</td>
+</tr>
+<tr class="even">
+<td><code>**/figures/**/*.png</code></td>
+<td>ignored</td>
+<td>–</td>
+<td>ignored</td>
+<td>ignored</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Three rules from the <a href="https://git-scm.com/docs/gitignore#_pattern_format">Pattern Format</a> section of <code>gitignore(5)</code> explain the table.</p>
+<p><span class="mini-section">Rule 1: a slash in the middle anchors the pattern</span></p>
+<blockquote class="blockquote">
+<p>If there is a separator at the beginning or middle (or both) of the pattern, then the pattern is relative to the directory level of the particular .gitignore file itself. Otherwise the pattern may also match at any level below the .gitignore level.</p>
+</blockquote>
+<p><code>figures/*.png</code> has a slash in the middle, so it is anchored to the root, just like <code>/figures/*.png</code>. It never matches <code>posts/a/figures/x.png</code>. This is the same anchoring rule as in <a href="../../posts/2026-10-23-gitginore-tips/index.html">OGG… What’s the difference between <code>hoge/</code> and <code>/hoge/</code> in .gitignore?</a>.</p>
+<p><span class="mini-section">Rule 2: <code>*</code> does not cross <code>/</code></span></p>
+<blockquote class="blockquote">
+<p>An asterisk “<code>*</code>” matches anything except a slash.</p>
+</blockquote>
+<p>So <code>figures/*.png</code> matches <code>figures/a.png</code> but not <code>figures/sub/a.png</code>. The same applies to the <code>*.png</code> at the end of <code>**/figures/*.png</code>, which is why that pattern misses <code>posts/b/figures/sub/z.png</code>.</p>
+<p><span class="mini-section">Rule 3: <code>**</code> is special only next to a slash</span></p>
+<blockquote class="blockquote">
+<ul>
+<li>A leading “<code>**</code>” followed by a slash means match in all directories.</li>
+<li>A slash followed by two consecutive asterisks then a slash matches zero or more directories. For example, “<code>a/**/b</code>” matches “<code>a/b</code>”, “<code>a/x/b</code>”, “<code>a/x/y/b</code>” and so on.</li>
+<li>Other consecutive asterisks are considered regular asterisks, as described above.</li>
+</ul>
+</blockquote>
+<ul>
+<li><code>**/figures/*.png</code>: the leading <code>**/</code> means any directory, so <code>figures/</code> can be at any depth</li>
+<li><code>**/figures/**/*.png</code>: the middle <code>/**/</code> also matches zero directories, so files directly under <code>figures/</code> match too. You do not need a separate <code>**/figures/*.png</code> line</li>
+<li><code>**figures/*.png</code>: <code>**</code> is not followed by a slash, so it falls back to a plain <code>*</code>. The pattern is just <code>*figures/*.png</code>:
+<ul>
+<li>it has a middle slash, so Rule 1 anchors it to the root</li>
+<li>its first <code>*</code> cannot cross <code>/</code> (Rule 2), so it cannot reach <code>posts/a/figures/</code></li>
+<li>it matches any root directory that <strong>ends</strong> in <code>figures</code>, so <code>myfigures/m.png</code> is ignored by accident</li>
+</ul></li>
+</ul>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Check a pattern before you trust it
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>git check-ignore -v</code> prints the file, line, and pattern that matched. Add <code>--no-index</code> to test paths that are already tracked:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git check-ignore <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--no-index</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-v</span> posts/b/figures/sub/z.png</span>
+<span id="cb4-2"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">.gitignore:1:**/figures/**/*.png</span>    posts/b/figures/sub/z.png</span></code></pre></div></div>
+<p>No output means the path is not ignored.</p>
+</div>
+</div>
+</section>
+<section id="why-already-tracked-pngs-ignore-.gitignore" class="level2">
+<h2 class="anchored" data-anchor-id="why-already-tracked-pngs-ignore-.gitignore">Why already tracked PNGs ignore <code>.gitignore</code></h2>
+<p>The first lines of <code>gitignore(5)</code> say it directly:</p>
+<blockquote class="blockquote">
+<p>A gitignore file specifies intentionally untracked files that Git should ignore. Files already tracked by Git are not affected.</p>
+</blockquote>
+<p>Git reads <code>.gitignore</code> only to decide what to do with paths that have <strong>no index entry</strong>. A PNG that was committed earlier already has an index entry, so Git compares it with the index like any other tracked file. When <code>tikzc</code> rebuilds it, the change shows up, and <code>git add .</code> stages it again.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://ohgoshgit.github.io/posts/2026-12-09-gitignored-pattern/figures/tracked-vs-ignored.svg" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:100.0%"></p>
+</figure>
+</div>
+<p>To let the pattern take effect, remove the index entry and keep the file on disk.</p>
+<section id="solution-git-rm---cached" class="level3">
+<h3 class="anchored" data-anchor-id="solution-git-rm---cached">Solution: <code>git rm --cached</code></h3>
+<p><code>git rm --cached &lt;path&gt;</code> removes <code>&lt;path&gt;</code> from the index only. The working tree file stays where it is. After you commit, the path is untracked, and <code>.gitignore</code> now applies to it.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://ohgoshgit.github.io/posts/2026-12-09-gitignored-pattern/figures/rm-cached-three-trees.svg" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:100.0%"></p>
+</figure>
+</div>
+<p><strong> ▶&nbsp; Steps</strong></p>
+<ol type="1">
+<li>Add the pattern to <code>.gitignore</code></li>
+<li>Preview which files will be untracked (<code>-n</code> is a dry run)</li>
+<li>Remove them from the index</li>
+<li>Commit the deletions together with <code>.gitignore</code></li>
+</ol>
+<p><strong> ▶&nbsp; Commands</strong></p>
+<div class="code-area">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">echo</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'**/figures/**/*.png'</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;&gt;</span> .gitignore</span>
+<span id="cb5-2"></span>
+<span id="cb5-3"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> rm <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--cached</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-n</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">':(glob)**/figures/**/*.png'</span>   <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># dry run</span></span>
+<span id="cb5-4"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> rm <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--cached</span>    <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">':(glob)**/figures/**/*.png'</span></span>
+<span id="cb5-5"></span>
+<span id="cb5-6"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> add .gitignore</span>
+<span id="cb5-7"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> commit <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-m</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"chore(gitignore): untrack generated figure PNGs"</span></span></code></pre></div></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git rm <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--cached</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">':(glob)**/figures/**/*.png'</span></span>
+<span id="cb6-2"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">rm</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'posts/a/figures/x.png'</span></span>
+<span id="cb6-3"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">rm</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'posts/b/figures/sub/z.png'</span></span>
+<span id="cb6-4"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">rm</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'posts/b/figures/y.png'</span></span>
+<span id="cb6-5"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git status <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--short</span></span>
+<span id="cb6-6"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">D</span>  posts/a/figures/x.png</span>
+<span id="cb6-7"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">D</span>  posts/b/figures/sub/z.png</span>
+<span id="cb6-8"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">D</span>  posts/b/figures/y.png</span>
+<span id="cb6-9"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">??</span> .gitignore</span>
+<span id="cb6-10"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> ls posts/b/figures/sub</span>
+<span id="cb6-11"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">z.png</span></span></code></pre></div></div>
+</div>
+<p><code>D</code> in the first column means the deletion is staged. <code>ls</code> shows the file is still on disk.</p>
+<p><span class="mini-section">Why <code>:(glob)</code></span></p>
+<p>The argument after <code>--</code> is a <strong>pathspec</strong>, not a <code>.gitignore</code> pattern. Without magic, a pathspec <code>*</code> also matches <code>/</code>, and <code>**</code> has no special meaning. <code>:(glob)</code> switches the pathspec to the same rules as <code>.gitignore</code>: <code>*</code> stops at <code>/</code>, and <code>**/</code> and <code>/**/</code> match any number of directories. The pattern then selects exactly the same files that <code>.gitignore</code> will ignore. Quote the pathspec so the shell does not expand <code>*</code> first. See <a href="../../posts/2026-05-31-git-pathspec/index.html">OGG… What is a git pathspec and how do I use its magic signatures?</a> for the full grammar.</p>
+<p><span class="mini-section">One-liner: untrack everything <code>.gitignore</code> now ignores</span></p>
+<p>If you do not want to repeat the pattern, ask Git which tracked files your ignore rules match:</p>
+<div class="code-area">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb7-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> ls-files <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-ci</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--exclude-standard</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-z</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span> <span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">xargs</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-0</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-r</span> git rm <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--cached</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span></span></code></pre></div></div>
+</div>
+<div class="no-border-top-table pb-3">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 28%">
+<col style="width: 72%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Part</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>git ls-files -c</code></td>
+<td>list tracked files (the index)</td>
+</tr>
+<tr class="even">
+<td><code>-i --exclude-standard</code></td>
+<td>keep only those matched by <code>.gitignore</code>, <code>.git/info/exclude</code>, and <code>core.excludesFile</code>. <code>-i</code> alone fails with <code>fatal: ls-files --ignored needs some exclude pattern</code></td>
+</tr>
+<tr class="odd">
+<td><code>-z</code> / <code>xargs -0</code></td>
+<td>separate paths with NUL, so spaces and quotes in file names survive</td>
+</tr>
+<tr class="even">
+<td><code>xargs -r</code></td>
+<td>GNU xargs: do not run <code>git rm</code> when the list is empty. Without it, <code>git rm --cached --</code> fails with <code>fatal: No pathspec was given</code>. BSD/macOS xargs skips empty input by default</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>This covers <strong>every</strong> ignore rule, not only <code>figures/</code>. Run it once without <code>git rm</code> (<code>git ls-files -ci --exclude-standard</code>) and read the list before you remove anything. In this blog’s repository, the list also includes project skills that are meant to stay tracked, because a local exclude rule matches them:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb8-1"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git ls-files <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-ci</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--exclude-standard</span></span>
+<span id="cb8-2"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">.claude/skills/mermaid-palette/SKILL.md</span></span>
+<span id="cb8-3"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">.claude/skills/write-blog-post/SKILL.md</span></span>
+<span id="cb8-4"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">.claude/skills/write-tikzc/SKILL.md</span></span>
+<span id="cb8-5"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git check-ignore <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--no-index</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-v</span> .claude/skills/write-tikzc/SKILL.md</span>
+<span id="cb8-6"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">.git/info/exclude:8:.claude/</span>    .claude/skills/write-tikzc/SKILL.md</span></code></pre></div></div>
+<p>Piping that list into <code>git rm --cached</code> would untrack them too. When you only mean <code>figures/</code>, use the <code>:(glob)</code> pathspec.</p>
+</section>
+</section>
+<section id="glossary" class="level2">
+<h2 class="anchored" data-anchor-id="glossary">📘 Glossary</h2>
+<div class="glossary-container">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9" style="background: #f1f3f5;"><pre class="sourceCode yml code-with-copy"><code class="sourceCode yaml"><span id="cb9-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">-</span><span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;"> </span><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">def</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">:</span><span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;"> Tracked file</span></span>
+<span id="cb9-2"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">  description</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">: </span><span class="ch" style="color: #20794D;
+background-color: null;
+font-style: inherit;">|</span></span>
+<span id="cb9-3">    A file with an entry in the index. Git compares it with the index on every `git status`, whether or not a `.gitignore` pattern matches it.</span>
+<span id="cb9-4"></span>
+<span id="cb9-5"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">-</span><span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;"> </span><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">def</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">:</span><span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;"> Index (staging area)</span></span>
+<span id="cb9-6"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">  description</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">: </span><span class="ch" style="color: #20794D;
+background-color: null;
+font-style: inherit;">|</span></span>
+<span id="cb9-7">    The snapshot `git add` writes to and `git commit` turns into a commit.`git rm --cached` removes an entry from here and leaves the workingtree untouched.</span>
+<span id="cb9-8"></span>
+<span id="cb9-9"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">-</span><span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;"> </span><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">def</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">:</span><span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;"> Pathspec</span></span>
+<span id="cb9-10"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">  description</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">: </span><span class="ch" style="color: #20794D;
+background-color: null;
+font-style: inherit;">|</span></span>
+<span id="cb9-11">    The pattern syntax Git commands use to select paths (`git rm`, `git add`,`git ls-files`, ...). Separate from `.gitignore` syntax; `:(glob)` makes`*` and `**` behave the way they do in `.gitignore`.</span></code></pre></div></div>
+</div>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">📘 References</h2>
+<ul>
+<li><a href="https://git-scm.com/docs/gitignore">Git Documentation &gt; gitignore</a></li>
+<li><a href="https://git-scm.com/docs/git-rm">Git Documentation &gt; git-rm</a></li>
+<li><a href="https://git-scm.com/docs/git-ls-files">Git Documentation &gt; git-ls-files</a></li>
+<li><a href="../../posts/2026-10-23-gitginore-tips/index.html">OGG… What’s the difference between <code>hoge/</code> and <code>/hoge/</code> in .gitignore?</a></li>
+<li><a href="../../posts/2026-05-31-git-pathspec/index.html">OGG… What is a git pathspec and how do I use its magic signatures?</a></li>
+<li><a href="https://github.com/RyoNakagami/tikzc">tikzc</a></li>
+</ul>
+
+
+</section>
+
+ ]]></description>
+  <category>gitignore</category>
+  <category>git rm</category>
+  <guid>https://ohgoshgit.github.io/posts/2026-12-09-gitignored-pattern/</guid>
+  <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
+</item>
 <item>
   <title>OGG… How do I pipe git diff --cached to an AI agent without the SVG and lock-file noise?</title>
   <dc:creator>Ryo Nakagami</dc:creator>
@@ -8563,6 +9066,7 @@ font-style: inherit;">|</span></span>
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">%%{init: { 'logLevel': 'debug', 'theme': 'base',
             'themeVariables': {
                 'git0': '#2c6cb0',
@@ -9282,6 +9786,7 @@ font-style: inherit;"> socks5h://127.0.0.1:1080</span></span></code></pre></div>
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">flowchart LR
     A[git clone&lt;br/&gt;libcurl] --&gt;|"① socks5h CONNECT&lt;br/&gt;sends hostname as-is"| B[localhost:1080&lt;br/&gt;SSH -D tunnel]
     B --&gt;|SSH-encrypted| C[Step server]
@@ -9315,6 +9820,7 @@ font-style: inherit;"> socks5h://127.0.0.1:1080</span></span></code></pre></div>
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">flowchart LR
     A[poetry add&lt;br/&gt;dulwich / urllib3] --&gt;|"socks5h:// → unrecognised&lt;br/&gt;falls back to local DNS"| B["gitlab.internal&lt;br/&gt;→ NXDOMAIN ✕"]
 
@@ -9616,6 +10122,7 @@ font-style: inherit;">git</span> clone https://private-git.example.com/gitlab/or
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">flowchart LR
     A[Application&lt;br/&gt;git / browser] --&gt;|① name → IP| B[DNS resolution]
     B --&gt;|② connect to IP| C[TCP/TLS connection]
@@ -9654,6 +10161,7 @@ font-style: inherit;">git</span> clone https://private-git.example.com/gitlab/or
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">flowchart TB
     subgraph Local[Local: outside network]
         L[git]
@@ -9700,6 +10208,7 @@ font-style: inherit;">git</span> clone https://private-git.example.com/gitlab/or
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">flowchart TB
     subgraph S5["socks5 (no h)"]
         direction TB
@@ -9768,6 +10277,7 @@ font-style: inherit;">git</span> clone https://private-git.example.com/gitlab/or
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">flowchart LR
     subgraph L[Local]
         G[git clone] --&gt; P[localhost:1080&lt;br/&gt;SOCKS5h listener]
@@ -10119,6 +10629,7 @@ font-style: inherit;">|</span></span>
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">sequenceDiagram
     participant HEAD as HEAD (latest commit)
     participant SA as Staging area
@@ -10152,6 +10663,7 @@ font-style: inherit;">|</span></span>
 <div>
 <p></p><figure class="figure"><p></p>
 <div>
+
 <pre class="mermaid mermaid-js">flowchart LR
     HEAD["HEAD (latest commit)"]
     SA["Staging area"]
@@ -11513,110 +12025,6 @@ font-style: inherit;">'test|bats'</span></span></code></pre></div></div>
   <category>regex</category>
   <guid>https://ohgoshgit.github.io/posts/2026-05-12-git-add-with-selected-files/</guid>
   <pubDate>Tue, 12 May 2026 00:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>OGG… What principles guide an effective code review?</title>
-  <dc:creator>Ryo Nakagami</dc:creator>
-  <link>https://ohgoshgit.github.io/posts/2026-05-10-code-reviewer-principle/</link>
-  <description><![CDATA[ 
-
-
-
-
-
-
-<section id="objective" class="level2">
-<h2 class="anchored" data-anchor-id="objective">🔎 Objective</h2>
-<ul>
-<li>Establish a shared understanding of what code review is <em>for</em>, so that reviews advance the codebase instead of becoming bottlenecks or rituals.</li>
-<li>In data science especially, ensure code review safeguards the validity of the analysis itself — accurate inference, reusable pipelines, and the transfer of tacit knowledge across the team.</li>
-</ul>
-</section>
-<section id="goal" class="level2">
-<h2 class="anchored" data-anchor-id="goal">🎯 Goal</h2>
-<ul class="task-list">
-<li><label><input type="checkbox">Clarify the <strong>essence</strong> of code review as discernment, not gatekeeping.</label></li>
-<li><label><input type="checkbox">Define concrete <strong>checkpoints</strong> that the reviewer can run through on every diff.</label></li>
-<li><label><input type="checkbox">Codify the <strong>discipline</strong> that distinguishes a productive reviewer from a merely polite one.</label></li>
-</ul>
-</section>
-<section id="guideline" class="level2">
-<h2 class="anchored" data-anchor-id="guideline">📘 Guideline</h2>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-Note
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<p>The 18 principles below are organized into three parts: what code review is for (essence), what to check (checkpoints), and how to behave as a reviewer (discipline). <span class="regmonkey_bold">Skipping any one of the three weakens the other two</span> — checkpoints without discipline become nitpicking, and discipline without checkpoints becomes hand-waving.</p>
-</div>
-</div>
-<section id="i.-the-essence-of-code-review" class="level3">
-<h3 class="anchored" data-anchor-id="i.-the-essence-of-code-review">I. The Essence of Code Review</h3>
-<ol type="1">
-<li><p><strong>Discernment, not gatekeeping.</strong> The purpose of code review is to verify that new contributions advance the shared codebase without introducing defects, drift, or unnecessary complexity, while preserving its conventions and intent.</p></li>
-<li><p><strong>Validity of the analysis.</strong> In data science, code review additionally protects the validity of the analysis itself: accurate inference, consistent design, reusability of analytical pipelines, maintainability over months of iteration, and the transfer of tacit knowledge across the team.</p></li>
-<li><p><strong>Code must earn its existence.</strong> Discernment means asking whether each line earns its place. Anything that does not serve the author’s stated purpose, the reader’s understanding, or the system’s correctness should be questioned — not accepted out of politeness.</p></li>
-<li><p><strong>The last cheap moment.</strong> A review is the last cheap moment to change direction. Once merged, every line becomes precedent that future code will imitate.</p></li>
-</ol>
-</section>
-<section id="ii.-checkpoints" class="level3">
-<h3 class="anchored" data-anchor-id="ii.-checkpoints">II. Checkpoints</h3>
-<div class="callout callout-style-default callout-tip callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-Tip
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<p>Run through these in order. The earlier ones (Purpose, Correctness, Completeness) gate the later ones — there is no point arguing about abstractions if the intent itself is unclear.</p>
-</div>
-</div>
-<ol start="5" type="1">
-<li><p><strong>Purpose.</strong> Does this code accomplish what the author intended? If the intent is unclear, that itself is a finding — ask for the intent to be made explicit before judging the implementation.</p></li>
-<li><p><strong>Correctness.</strong> Are there obvious logic errors? <span class="regmonkey_bold">Read the code as the machine will execute it, not as the author meant it to read</span>.</p></li>
-<li><p><strong>Completeness.</strong> Against the stated requirements, are all cases implemented? Watch for silently dropped branches, unhandled inputs, and TODO debt left behind.</p></li>
-<li><p><strong>Conformance.</strong> Does the code follow the existing style and conventions of the surrounding codebase? A new style introduced in one file becomes drift in the next.</p></li>
-<li><p><strong>Improvability.</strong> Could this be shorter, faster, or clearer without harming intent? Resist gold-plating; only suggest changes that pay for themselves.</p></li>
-<li><p><strong>Approach.</strong> Is this the best way to achieve the desired result, or merely the first that worked? Sometimes a smaller change to a different file removes the need for the diff entirely.</p></li>
-<li><p><strong>Edge cases.</strong> Does the code handle empty inputs, nulls, boundary values, concurrent access, partial failures, and the conditions the author may not have considered?</p></li>
-<li><p><strong>Abstractions.</strong> Do you see useful abstractions emerging from repetition — or premature abstractions hiding simple code? <span class="regmonkey_bold">Three similar lines is better than the wrong abstraction</span>.</p></li>
-<li><p><strong>Tests.</strong> Are the unit tests appropriate? Tests should exercise the contract, not the implementation, and should fail loudly when the contract changes.</p></li>
-<li><p><strong>Documentation.</strong> Are comments and docs present where intent is non-obvious — and absent where the code already speaks for itself? A comment that restates the code is noise; a comment that captures a hidden constraint is gold.</p></li>
-</ol>
-</section>
-<section id="iii.-the-discipline-of-the-reviewer" class="level3">
-<h3 class="anchored" data-anchor-id="iii.-the-discipline-of-the-reviewer">III. The Discipline of the Reviewer</h3>
-<ol start="15" type="1">
-<li><p><strong>Name the good as well as the bad.</strong> Calling out a strong choice teaches the team what “good” looks like and reinforces it; silence after merge teaches nothing.</p></li>
-<li><p><strong>Critique the code, not the author.</strong> The diff is the subject; the person is a collaborator.</p></li>
-<li><p><strong>Prefer questions over verdicts when intent is uncertain.</strong> “Why this approach?” surfaces more bugs than “this is wrong.”</p></li>
-<li><p><strong>A review without a recommended action is incomplete.</strong> Approve, request changes, or escalate — never leave the author to interpret silence.</p></li>
-</ol>
-</section>
-</section>
-<section id="references" class="level2">
-<h2 class="anchored" data-anchor-id="references">References</h2>
-<ul>
-<li><a href="https://google.github.io/eng-practices/review/">Google Engineering Practices &gt; Code Review Developer Guide</a></li>
-<li><a href="https://conventionalcomments.org/">Conventional Comments</a></li>
-</ul>
-
-
-</section>
-
- ]]></description>
-  <category>code review</category>
-  <category>principle</category>
-  <guid>https://ohgoshgit.github.io/posts/2026-05-10-code-reviewer-principle/</guid>
-  <pubDate>Sun, 10 May 2026 00:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>
