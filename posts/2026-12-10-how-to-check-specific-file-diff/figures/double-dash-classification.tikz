@@ -1,0 +1,84 @@
+#| mainfont: Noto Sans CJK JP
+\definecolor{navy}{HTML}{0E3666}
+\definecolor{aliceblue}{HTML}{E8F1FE}
+\definecolor{azureblue}{HTML}{428CE6}
+\definecolor{paleskyblue}{HTML}{B4D7FF}
+\definecolor{fontblack}{HTML}{1A1A1A}
+\definecolor{darkgray}{HTML}{575757}
+\definecolor{lightgray}{HTML}{DEDEDE}
+\definecolor{crimsonred}{HTML}{D31804}
+\definecolor{mistyrose}{HTML}{FBE7E6}
+\begin{tikzpicture}[
+    auto, >={Latex[length=2.6mm]}, font=\small, line width=0.7pt,
+    every node/.style={text=fontblack},
+    cell/.style={draw=navy, fill=aliceblue, rounded corners=3pt, align=center,
+                 minimum width=4.6cm, minimum height=2.0cm, inner sep=5pt},
+    good/.style={cell, fill=paleskyblue},
+    ng/.style={cell, draw=crimsonred, fill=mistyrose},
+    ngtitle/.style={font=\small\bfseries, text=crimsonred},
+    title/.style={font=\small\bfseries, text=navy},
+    ex/.style={font=\footnotesize, text=darkgray},
+    axis/.style={font=\footnotesize\bfseries, text=navy},
+    tick/.style={font=\footnotesize, text=darkgray},
+    step/.style={font=\footnotesize\bfseries, text=azureblue},
+    head/.style={font=\footnotesize, text=fontblack, align=center},
+    path/.style={draw=navy, fill=aliceblue, rounded corners=3pt, align=center,
+                 minimum width=3.6cm, minimum height=1.05cm},
+    res/.style={font=\footnotesize, text=fontblack, anchor=west},
+    bad/.style={font=\footnotesize, text=crimsonred, anchor=west},
+    wire/.style={->, draw=navy},
+    rule/.style={draw=lightgray},
+  ]
+
+  % ================= left panel: without -- =================
+  \node[step, anchor=south] at (2.4, 3.05) {Without \texttt{--}};
+  \node[head, anchor=north] at (2.4, 3.05) {every argument after \texttt{HEAD} is checked twice};
+
+  % column / row ticks
+  \node[axis] at (2.4, 1.75) {exists in the working tree?};
+  \node[tick] at (0, 1.3) {no};
+  \node[tick] at (4.8, 1.3) {yes};
+  \node[axis, rotate=90] at (-3.35, -1.1) {resolves as a revision?};
+  \node[tick] at (-2.75, 0) {yes};
+  \node[tick] at (-2.75, -2.2) {no};
+
+  % cells
+  \node[cell] (c11) at (0, 0) {};
+  \node[title] at ([yshift=-0.45cm]c11.north) {revision};
+  \node[ex, align=center] at ([yshift=-1.15cm]c11.north) {\texttt{HEAD}, \texttt{main}, \texttt{HEAD\textasciitilde1}};
+
+  \node[ng] (c12) at (4.8, 0) {};
+  \node[ngtitle] at ([yshift=-0.45cm]c12.north) {fatal: ambiguous argument};
+  \node[ex, align=center] at ([yshift=-1.2cm]c12.north) {branch \texttt{docs} and\\directory \texttt{docs/}};
+
+  \node[ng] (c21) at (0, -2.2) {};
+  \node[ngtitle] at ([yshift=-0.45cm]c21.north) {fatal: unknown revision\\or path};
+  \node[ex, align=center] at ([yshift=-1.45cm]c21.north) {deleted \texttt{old.txt}, typo \texttt{src/ap.py}};
+
+  \node[good] (c22) at (4.8, -2.2) {};
+  \node[title] at ([yshift=-0.45cm]c22.north) {path};
+  \node[ex, align=center] at ([yshift=-1.15cm]c22.north) {\texttt{src/app.py}, \texttt{docs/guide.md}};
+
+  % separator
+  \draw[rule] (7.85, 3.3) -- (7.85, -3.5);
+
+  % ================= right panel: with -- =================
+  \node[step, anchor=south] at (12.1, 3.05) {With \texttt{--}};
+  \node[head, anchor=north] at (12.1, 3.05) {every argument after \texttt{--} is a path, no check};
+
+  \def\px{10.1}
+  \def\rx{12.5}
+  \node[path] (p1) at (\px, 1.3)  {\texttt{src/app.py}\\{\footnotesize\color{darkgray} modified}};
+  \node[path] (p2) at (\px, 0.0)  {\texttt{old.txt}\\{\footnotesize\color{darkgray} deleted in working tree}};
+  \node[path] (p3) at (\px, -1.3) {\texttt{docs}\\{\footnotesize\color{darkgray} also a branch name}};
+  \node[path] (p4) at (\px, -2.6) {\texttt{src/ap.py}\\{\footnotesize\color{darkgray} typo of src/app.py}};
+
+  \node[res] (r1) at (\rx, 1.3)  {modified lines shown};
+  \node[res] (r2) at (\rx, 0.0)  {deletion shown};
+  \node[res] (r3) at (\rx, -1.3) {diff of \texttt{docs/} only};
+  \node[bad, align=left] (r4) at (\rx, -2.6) {empty output, exit 0\\(typo goes unnoticed)};
+
+  \foreach \i in {1,2,3} { \draw[wire] (p\i.east) -- (r\i.west); }
+  \draw[wire, draw=crimsonred] (p4.east) -- (r4.west);
+
+\end{tikzpicture}

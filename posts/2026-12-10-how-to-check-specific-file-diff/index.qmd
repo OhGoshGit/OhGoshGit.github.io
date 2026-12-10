@@ -1,0 +1,214 @@
+---
+title: "OGG... How do I open the diff of just one file in my editor with git difftool?"
+author:
+   - name: "Ryo Nakagami"
+     url: https://github.com/RyoNakagami
+date: "2026-12-10"
+date-modified: "2026-12-10"
+categories: [git diff, git difftool, pathspec]
+---
+
+
+::: {.callout-note}
+## TL;DR
+
+- `git difftool HEAD -- <file/directory-path>` opens only that file (or every changed file under that directory) in your `diff.tool`
+- `--` tells Git "everything after this is a path". Without it, the command works only when the argument exists in the working tree and is not also a branch or tag name
+- Use `git diff` to read, filter, or pipe a patch as text. Use `git difftool` to review or fix a file side by side in an editor
+
+:::{.code-area}
+
+```bash
+git difftool HEAD -- src/app.py      # one file
+git difftool HEAD -- docs/           # every changed file under docs/
+git difftool -y HEAD -- src/ docs/   # several paths, no "Launch?" prompt
+```
+
+:::
+
+:::
+
+
+## 🎯 Goal
+
+- [ ] Open the diff of a single file or directory against `HEAD` in your editor
+- [ ] Know when `--` can be omitted and when leaving it out breaks the command
+- [ ] Choose between `git diff` and `git difftool` for the task at hand
+
+
+## 🔎 Objective
+
+You have edited several files since the last commit. `git difftool HEAD` walks you through every
+one of them, one editor window after another:
+
+```bash
+% git difftool HEAD
+
+Viewing (1/3): 'docs/guide.md'
+Launch 'vscode' [Y/n]?
+```
+
+You only care about `src/app.py`. You want to see that one file side by side with its committed
+version, without paging through the rest.
+
+
+## Solution: using `git difftool HEAD -- <path>`
+
+`git difftool` takes the same revisions and paths as `git diff`. Put the paths after `--` to limit
+the comparison:
+
+<strong > &#9654;&nbsp; Commands</strong>
+
+:::{.code-area}
+
+```bash
+## (1) one file: HEAD vs working tree
+git difftool HEAD -- src/app.py
+
+## (2) a directory: every changed file under docs/
+git difftool HEAD -- docs/
+
+## (3) several paths at once
+git difftool HEAD -- src/app.py docs/
+
+## (4) staged version vs HEAD, for one file
+git difftool --cached -- src/app.py
+
+## (5) the same file between two commits
+git difftool HEAD~3 HEAD -- src/app.py
+```
+
+:::
+
+With a directory or several paths, Git still opens one window per changed file and asks before
+each one. Add `-y` (`--no-prompt`) to skip the question, or `-d` (`--dir-diff`) to open all the
+files in a single directory comparison.
+
+::: {.callout-note}
+## Setting VS Code as the diff tool
+
+`git difftool` opens whatever `diff.tool` points to. For VS Code:
+
+```bash
+git config --global diff.tool vscode
+git config --global difftool.vscode.cmd 'code --wait --diff $LOCAL $REMOTE'
+```
+
+To use a different tool for one run, pass `--tool=vimdiff`. See
+[OGG… How do I check unstaged differences with the latest commit?](../2024-11-06-check-diff-with-git-difftool/index.qmd)
+for the basic setup.
+:::
+
+
+## Why `--` is there, and whether you can drop it
+
+`git diff` and `git difftool` share one usage line:
+
+```bash
+git diff [<options>] [<commit>] [--] [<path>...]
+```
+
+The `--` is optional. Without it, Git has to guess whether each argument after the options is a
+**revision** (`HEAD`, `main`, `HEAD~1`) or a **path**. It guesses by asking two questions:
+"does this resolve as a revision?" and "does this exist in the working tree?". Only one of the
+four answers is accepted as a path.
+
+![](./figures/double-dash-classification.svg){fig-align="center" width="100%"}
+
+[Without `--`: it works only for files that exist and don't collide with a ref]{.mini-section}
+
+The four cases, run in a repository where `src/app.py` and `docs/guide.md` are modified,
+`old.txt` is deleted from the working tree, and a branch is also named `docs`:
+
+```bash
+## path only: works
+% git diff --stat HEAD src/app.py
+ src/app.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+## deleted file: not in the working tree, not a revision
+% git diff --stat HEAD old.txt
+fatal: ambiguous argument 'old.txt': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+
+## both a branch and a directory
+% git diff --stat HEAD docs
+fatal: ambiguous argument 'docs': both revision and filename
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+```
+
+`git difftool` fails the same way, with the same message, before it launches any tool.
+A file whose name starts with `-` fails differently: Git reads `-draft.md` as an option and
+prints the usage text.
+
+[With `--`: every argument after it is a path]{.mini-section}
+
+```bash
+% git diff --stat HEAD -- old.txt
+ old.txt | 1 -
+ 1 file changed, 1 deletion(-)
+
+% git diff --stat HEAD -- docs
+ docs/guide.md | 1 +
+ 1 file changed, 1 insertion(+)
+
+% git diff --stat HEAD -- -draft.md
+ -draft.md | 1 +
+ 1 file changed, 1 insertion(+)
+```
+
+So `git difftool HEAD src/app.py` works for a plain, existing file. Writing `--` costs two
+characters and makes the command correct for deleted files, names that clash with a branch, and
+names starting with `-`. In scripts and aliases, always write it.
+
+## `git diff` vs `git difftool`: which one to use
+
+Both compute the same difference. They differ in what they hand you:
+
+![](./figures/diff-vs-difftool-flow.svg){fig-align="center" width="100%"}
+
+- `git diff` writes one unified patch for all matching files to stdout
+- `git difftool` runs your `diff.tool` once per changed file with two arguments. `$LOCAL` is a
+  temporary copy of the committed version. `$REMOTE` is the real working-tree file when the right
+  side is the working tree, so edits you make there are saved to the file.
+
+You can see the two arguments by replacing the editor with `echo`:
+
+```bash
+% git difftool -y -x echo HEAD -- src/app.py
+/tmp/git-blob-4IkO4q/app.py src/app.py
+```
+
+:::{.no-border-top-table .pb-3}
+
+| You want to... | Use | Why |
+|---|---|---|
+| Skim a small change in the terminal | `git diff HEAD -- <path>` | No window to open or close |
+| Count changed lines or list changed files | `git diff --stat` / `--name-only` | `difftool` launches a tool; it has no summary output |
+| Pipe the change to `grep`, `less`, `git apply`, or `claude -p` | `git diff` | Only `git diff` writes the patch to stdout |
+| Review a long or heavily reformatted file | `git difftool HEAD -- <path>` | Side-by-side view with syntax highlighting and inline word diff |
+| Fix the file while reading the diff | `git difftool HEAD -- <path>` | The right pane is the real working-tree file |
+| Review many files at once in the editor | `git difftool -d HEAD -- <dir>` | One directory comparison instead of one prompt per file |
+: {tbl-colwidths="[38,30,32]"}
+
+:::
+
+::: {.callout-warning}
+## Edits are saved only when the right side is the working tree
+
+In `git difftool HEAD -- src/app.py`, the right side is the working tree, so `$REMOTE` is
+`src/app.py` itself. In `git difftool HEAD~3 HEAD -- src/app.py` or `git difftool --cached`, both
+sides are temporary copies. Edits there are discarded when the tool exits.
+:::
+
+
+📘 References
+---------
+
+- [Git Documentation > git-difftool](https://git-scm.com/docs/git-difftool)
+- [Git Documentation > git-diff](https://git-scm.com/docs/git-diff)
+- [Git Documentation > gitcli](https://git-scm.com/docs/gitcli)
+- [OGG… How do I check unstaged differences with the latest commit?](../2024-11-06-check-diff-with-git-difftool/index.qmd)
+- [OGG... How do I pipe `git diff --cached` to an AI agent without the SVG and lock-file noise?](../2026-12-08-git-diff-with-pathspec/index.qmd)

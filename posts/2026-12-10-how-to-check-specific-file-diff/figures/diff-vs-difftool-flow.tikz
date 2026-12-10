@@ -1,0 +1,65 @@
+#| mainfont: Noto Sans CJK JP
+\definecolor{navy}{HTML}{0E3666}
+\definecolor{aliceblue}{HTML}{E8F1FE}
+\definecolor{azureblue}{HTML}{428CE6}
+\definecolor{paleskyblue}{HTML}{B4D7FF}
+\definecolor{fontblack}{HTML}{1A1A1A}
+\definecolor{darkgray}{HTML}{575757}
+\definecolor{lightgray}{HTML}{DEDEDE}
+\definecolor{crimsonred}{HTML}{D31804}
+\definecolor{mistyrose}{HTML}{FBE7E6}
+\begin{tikzpicture}[
+    auto, >={Latex[length=2.6mm]}, font=\small, line width=0.7pt,
+    every node/.style={text=fontblack},
+    block/.style={draw=navy, fill=aliceblue, rounded corners=3pt,
+                  align=center, minimum height=1.1cm, inner sep=5pt},
+    accent/.style={block, fill=paleskyblue},
+    sig/.style={font=\footnotesize, text=darkgray, inner sep=2pt},
+    note/.style={font=\footnotesize, text=darkgray, align=center},
+    zone/.style={draw=paleskyblue, fill=none, rounded corners=8pt, inner sep=10pt},
+    zlabel/.style={anchor=south, font=\small\bfseries, text=navy},
+    wire/.style={->, draw=navy},
+  ]
+
+  \def\xa{0}
+  \def\xb{6.0}
+  \def\xc{11.9}
+
+  % ================= git diff lane =================
+  \node[block, minimum width=3.8cm] (din) at (\xa, 3.4)
+    {\texttt{HEAD} vs working tree\\{\footnotesize\color{darkgray} \texttt{src/app.py}}};
+  \node[accent, minimum width=3.9cm] (dout) at (\xc, 3.4)
+    {unified patch\\on stdout};
+  \draw[wire] (din) -- node[midway, above, sig] {\texttt{+}/\texttt{-} lines, one stream for all files} (dout);
+  \node[note, below=2mm of dout] (dnote) {pipe to \texttt{less}, \texttt{grep}, \texttt{claude -p}};
+
+  % ================= git difftool lane =================
+  \node[block, minimum width=3.8cm] (lin) at (\xa, 0.2)
+    {\texttt{HEAD:src/app.py}\\{\footnotesize\color{darkgray} committed version}};
+  \node[block, minimum width=3.8cm] (rin) at (\xa, -1.4)
+    {\texttt{src/app.py}\\{\footnotesize\color{darkgray} working tree}};
+
+  \node[block, minimum width=4.4cm] (loc) at (\xb, 0.2)
+    {\texttt{\$LOCAL}\\{\footnotesize\color{darkgray} \texttt{/tmp/git-blob-XXXX/app.py}}};
+  \node[block, minimum width=4.4cm] (rem) at (\xb, -1.4)
+    {\texttt{\$REMOTE}\\{\footnotesize\color{darkgray} \texttt{src/app.py} (the real file)}};
+
+  \node[accent, minimum width=3.9cm, minimum height=2.7cm] (tool) at (\xc, -0.6)
+    {\texttt{diff.tool}\\(e.g. VS Code)\\[3pt]{\footnotesize side-by-side view}};
+
+  \draw[wire] (lin) -- node[midway, above, sig] {temp copy} (loc);
+  \draw[wire] (rin) -- node[midway, above, sig] {as is} (rem);
+  \draw[wire] (loc.east) -- (loc.east -| tool.west);
+  \draw[wire] (rem.east) -- (rem.east -| tool.west);
+
+  \node[note, below=2mm of tool] (tnote) {edits in the right pane\\are saved to \texttt{src/app.py}};
+
+  % ================= zones =================
+  \begin{scope}[on background layer]
+    \node[zone, fit=(din)(dout)(dnote)] (zd) {};
+    \node[zone, fit=(lin)(rin)(tool)(tnote)] (zt) {};
+  \end{scope}
+  \node[zlabel] at (zd.north) {\texttt{git diff HEAD -- src/app.py}};
+  \node[zlabel] at (zt.north) {\texttt{git difftool HEAD -- src/app.py}\quad{\footnotesize\color{darkgray}(repeated once per changed file)}};
+
+\end{tikzpicture}
