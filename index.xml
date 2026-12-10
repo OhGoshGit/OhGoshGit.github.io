@@ -10,7 +10,481 @@
 <atom:link href="https://ohgoshgit.github.io/index.xml" rel="self" type="application/rss+xml"/>
 <description></description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Wed, 09 Dec 2026 00:00:00 GMT</lastBuildDate>
+<lastBuildDate>Thu, 10 Dec 2026 00:00:00 GMT</lastBuildDate>
+<item>
+  <title>OGG… How do I open the diff of just one file in my editor with git difftool?</title>
+  <dc:creator>Ryo Nakagami</dc:creator>
+  <link>https://ohgoshgit.github.io/posts/2026-12-10-how-to-check-specific-file-diff/</link>
+  <description><![CDATA[ 
+
+
+
+
+
+
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>TL;DR
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ul>
+<li><code>git difftool HEAD -- &lt;file/directory-path&gt;</code> opens only that file (or every changed file under that directory) in your <code>diff.tool</code></li>
+<li><code>--</code> tells Git “everything after this is a path”. Without it, the command works only when the argument exists in the working tree and is not also a branch or tag name</li>
+<li>Use <code>git diff</code> to read, filter, or pipe a patch as text. Use <code>git difftool</code> to review or fix a file side by side in an editor</li>
+</ul>
+<div class="code-area">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> difftool HEAD <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> src/app.py      <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># one file</span></span>
+<span id="cb1-2"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> difftool HEAD <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> docs/           <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># every changed file under docs/</span></span>
+<span id="cb1-3"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> difftool <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-y</span> HEAD <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> src/ docs/   <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># several paths, no "Launch?" prompt</span></span></code></pre></div></div>
+</div>
+</div>
+</div>
+<section id="goal" class="level2">
+<h2 class="anchored" data-anchor-id="goal">🎯 Goal</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Open the diff of a single file or directory against <code>HEAD</code> in your editor</label></li>
+<li><label><input type="checkbox">Know when <code>--</code> can be omitted and when leaving it out breaks the command</label></li>
+<li><label><input type="checkbox">Choose between <code>git diff</code> and <code>git difftool</code> for the task at hand</label></li>
+</ul>
+</section>
+<section id="objective" class="level2">
+<h2 class="anchored" data-anchor-id="objective">🔎 Objective</h2>
+<p>You have edited several files since the last commit. <code>git difftool HEAD</code> walks you through every one of them, one editor window after another:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git difftool HEAD</span>
+<span id="cb2-2"></span>
+<span id="cb2-3"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">Viewing</span> <span class="er" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">(</span><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">1/3</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">)</span><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">:</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'docs/guide.md'</span></span>
+<span id="cb2-4"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">Launch</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'vscode'</span> <span class="pp" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">[</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">Y/n</span><span class="pp" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">]?</span></span></code></pre></div></div>
+<p>You only care about <code>src/app.py</code>. You want to see that one file side by side with its committed version, without paging through the rest.</p>
+</section>
+<section id="solution-using-git-difftool-head----path" class="level2">
+<h2 class="anchored" data-anchor-id="solution-using-git-difftool-head----path">Solution: using <code>git difftool HEAD -- &lt;path&gt;</code></h2>
+<p><code>git difftool</code> takes the same revisions and paths as <code>git diff</code>. Put the paths after <code>--</code> to limit the comparison:</p>
+<p><strong> ▶&nbsp; Commands</strong></p>
+<div class="code-area">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">## (1) one file: HEAD vs working tree</span></span>
+<span id="cb3-2"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> difftool HEAD <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> src/app.py</span>
+<span id="cb3-3"></span>
+<span id="cb3-4"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">## (2) a directory: every changed file under docs/</span></span>
+<span id="cb3-5"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> difftool HEAD <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> docs/</span>
+<span id="cb3-6"></span>
+<span id="cb3-7"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">## (3) several paths at once</span></span>
+<span id="cb3-8"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> difftool HEAD <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> src/app.py docs/</span>
+<span id="cb3-9"></span>
+<span id="cb3-10"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">## (4) staged version vs HEAD, for one file</span></span>
+<span id="cb3-11"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> difftool <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--cached</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> src/app.py</span>
+<span id="cb3-12"></span>
+<span id="cb3-13"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">## (5) the same file between two commits</span></span>
+<span id="cb3-14"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> difftool HEAD~3 HEAD <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> src/app.py</span></code></pre></div></div>
+</div>
+<p>With a directory or several paths, Git still opens one window per changed file and asks before each one. Add <code>-y</code> (<code>--no-prompt</code>) to skip the question, or <code>-d</code> (<code>--dir-diff</code>) to open all the files in a single directory comparison.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Setting VS Code as the diff tool
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>git difftool</code> opens whatever <code>diff.tool</code> points to. For VS Code:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> config <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--global</span> diff.tool vscode</span>
+<span id="cb4-2"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> config <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--global</span> difftool.vscode.cmd <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'code --wait --diff $LOCAL $REMOTE'</span></span></code></pre></div></div>
+<p>To use a different tool for one run, pass <code>--tool=vimdiff</code>. See <a href="../../posts/2024-11-06-check-diff-with-git-difftool/index.html">OGG… How do I check unstaged differences with the latest commit?</a> for the basic setup.</p>
+</div>
+</div>
+</section>
+<section id="why----is-there-and-whether-you-can-drop-it" class="level2">
+<h2 class="anchored" data-anchor-id="why----is-there-and-whether-you-can-drop-it">Why <code>--</code> is there, and whether you can drop it</h2>
+<p><code>git diff</code> and <code>git difftool</code> share one usage line:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><span class="fu" style="color: #4758AB;
+background-color: null;
+font-style: inherit;">git</span> diff [<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span>options<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;</span>] [<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span>commit<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;</span>] <span class="pp" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">[--]</span> [<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span>path<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&gt;</span>...]</span></code></pre></div></div>
+<p>The <code>--</code> is optional. Without it, Git has to guess whether each argument after the options is a <strong>revision</strong> (<code>HEAD</code>, <code>main</code>, <code>HEAD~1</code>) or a <strong>path</strong>. It guesses by asking two questions: “does this resolve as a revision?” and “does this exist in the working tree?”. Only one of the four answers is accepted as a path.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://ohgoshgit.github.io/posts/2026-12-10-how-to-check-specific-file-diff/figures/double-dash-classification.svg" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:100.0%"></p>
+</figure>
+</div>
+<p><span class="mini-section">Without <code>--</code>: it works only for files that exist and don’t collide with a ref</span></p>
+<p>The four cases, run in a repository where <code>src/app.py</code> and <code>docs/guide.md</code> are modified, <code>old.txt</code> is deleted from the working tree, and a branch is also named <code>docs</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">## path only: works</span></span>
+<span id="cb6-2"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git diff <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--stat</span> HEAD src/app.py</span>
+<span id="cb6-3"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">src/app.py</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">2</span> +-</span>
+<span id="cb6-4"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">1</span> file changed, 1 insertion<span class="er" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">(</span><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">+</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">)</span><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">,</span> 1 deletion<span class="er" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">(</span><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">-</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">)</span></span>
+<span id="cb6-5"></span>
+<span id="cb6-6"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">## deleted file: not in the working tree, not a revision</span></span>
+<span id="cb6-7"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git diff <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--stat</span> HEAD old.txt</span>
+<span id="cb6-8"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">fatal:</span> ambiguous argument <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'old.txt'</span>: unknown revision or path not in the working tree.</span>
+<span id="cb6-9"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">Use</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'--'</span> to separate paths from revisions, like this:</span>
+<span id="cb6-10"><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'git &lt;command&gt; [&lt;revision&gt;...] -- [&lt;file&gt;...]'</span></span>
+<span id="cb6-11"></span>
+<span id="cb6-12"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">## both a branch and a directory</span></span>
+<span id="cb6-13"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git diff <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--stat</span> HEAD docs</span>
+<span id="cb6-14"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">fatal:</span> ambiguous argument <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'docs'</span>: both revision and filename</span>
+<span id="cb6-15"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">Use</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'--'</span> to separate paths from revisions, like this:</span>
+<span id="cb6-16"><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'git &lt;command&gt; [&lt;revision&gt;...] -- [&lt;file&gt;...]'</span></span></code></pre></div></div>
+<p><code>git difftool</code> fails the same way, with the same message, before it launches any tool. A file whose name starts with <code>-</code> fails differently: Git reads <code>-draft.md</code> as an option and prints the usage text.</p>
+<p><span class="mini-section">With <code>--</code>: every argument after it is a path</span></p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb7-1"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git diff <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--stat</span> HEAD <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> old.txt</span>
+<span id="cb7-2"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">old.txt</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">1</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-</span></span>
+<span id="cb7-3"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">1</span> file changed, 1 deletion<span class="er" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">(</span><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">-</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">)</span></span>
+<span id="cb7-4"></span>
+<span id="cb7-5"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git diff <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--stat</span> HEAD <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> docs</span>
+<span id="cb7-6"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">docs/guide.md</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">1</span> +</span>
+<span id="cb7-7"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">1</span> file changed, 1 insertion<span class="er" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">(</span><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">+</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">)</span></span>
+<span id="cb7-8"></span>
+<span id="cb7-9"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git diff <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--stat</span> HEAD <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-draft.md</span></span>
+<span id="cb7-10"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">-draft.md</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">|</span> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">1</span> +</span>
+<span id="cb7-11"> <span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">1</span> file changed, 1 insertion<span class="er" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">(</span><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">+</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">)</span></span></code></pre></div></div>
+<p>So <code>git difftool HEAD src/app.py</code> works for a plain, existing file. Writing <code>--</code> costs two characters and makes the command correct for deleted files, names that clash with a branch, and names starting with <code>-</code>. In scripts and aliases, always write it.</p>
+</section>
+<section id="git-diff-vs-git-difftool-which-one-to-use" class="level2">
+<h2 class="anchored" data-anchor-id="git-diff-vs-git-difftool-which-one-to-use"><code>git diff</code> vs <code>git difftool</code>: which one to use</h2>
+<p>Both compute the same difference. They differ in what they hand you:</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://ohgoshgit.github.io/posts/2026-12-10-how-to-check-specific-file-diff/figures/diff-vs-difftool-flow.svg" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:100.0%"></p>
+</figure>
+</div>
+<ul>
+<li><code>git diff</code> writes one unified patch for all matching files to stdout</li>
+<li><code>git difftool</code> runs your <code>diff.tool</code> once per changed file with two arguments. <code>$LOCAL</code> is a temporary copy of the committed version. <code>$REMOTE</code> is the real working-tree file when the right side is the working tree, so edits you make there are saved to the file.</li>
+</ul>
+<p>You can see the two arguments by replacing the editor with <code>echo</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb8-1"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">%</span> git difftool <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-y</span> <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">-x</span> echo HEAD <span class="at" style="color: #657422;
+background-color: null;
+font-style: inherit;">--</span> src/app.py</span>
+<span id="cb8-2"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">/tmp/git-blob-4IkO4q/app.py</span> src/app.py</span></code></pre></div></div>
+<div class="no-border-top-table pb-3">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 38%">
+<col style="width: 30%">
+<col style="width: 32%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>You want to…</th>
+<th>Use</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Skim a small change in the terminal</td>
+<td><code>git diff HEAD -- &lt;path&gt;</code></td>
+<td>No window to open or close</td>
+</tr>
+<tr class="even">
+<td>Count changed lines or list changed files</td>
+<td><code>git diff --stat</code> / <code>--name-only</code></td>
+<td><code>difftool</code> launches a tool; it has no summary output</td>
+</tr>
+<tr class="odd">
+<td>Pipe the change to <code>grep</code>, <code>less</code>, <code>git apply</code>, or <code>claude -p</code></td>
+<td><code>git diff</code></td>
+<td>Only <code>git diff</code> writes the patch to stdout</td>
+</tr>
+<tr class="even">
+<td>Review a long or heavily reformatted file</td>
+<td><code>git difftool HEAD -- &lt;path&gt;</code></td>
+<td>Side-by-side view with syntax highlighting and inline word diff</td>
+</tr>
+<tr class="odd">
+<td>Fix the file while reading the diff</td>
+<td><code>git difftool HEAD -- &lt;path&gt;</code></td>
+<td>The right pane is the real working-tree file</td>
+</tr>
+<tr class="even">
+<td>Review many files at once in the editor</td>
+<td><code>git difftool -d HEAD -- &lt;dir&gt;</code></td>
+<td>One directory comparison instead of one prompt per file</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="callout callout-style-default callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Warning</span>Edits are saved only when the right side is the working tree
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>In <code>git difftool HEAD -- src/app.py</code>, the right side is the working tree, so <code>$REMOTE</code> is <code>src/app.py</code> itself. In <code>git difftool HEAD~3 HEAD -- src/app.py</code> or <code>git difftool --cached</code>, both sides are temporary copies. Edits there are discarded when the tool exits.</p>
+</div>
+</div>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">📘 References</h2>
+<ul>
+<li><a href="https://git-scm.com/docs/git-difftool">Git Documentation &gt; git-difftool</a></li>
+<li><a href="https://git-scm.com/docs/git-diff">Git Documentation &gt; git-diff</a></li>
+<li><a href="https://git-scm.com/docs/gitcli">Git Documentation &gt; gitcli</a></li>
+<li><a href="../../posts/2024-11-06-check-diff-with-git-difftool/index.html">OGG… How do I check unstaged differences with the latest commit?</a></li>
+<li><a href="../../posts/2026-12-08-git-diff-with-pathspec/index.html">OGG… How do I pipe <code>git diff --cached</code> to an AI agent without the SVG and lock-file noise?</a></li>
+</ul>
+
+
+</section>
+
+ ]]></description>
+  <category>git diff</category>
+  <category>git difftool</category>
+  <category>pathspec</category>
+  <guid>https://ohgoshgit.github.io/posts/2026-12-10-how-to-check-specific-file-diff/</guid>
+  <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
+</item>
 <item>
   <title>OGG… How do I ignore figures/*.png in every directory, including the PNGs Git already tracks?</title>
   <dc:creator>Ryo Nakagami</dc:creator>
@@ -11703,328 +12177,6 @@ font-style: inherit;">|</span></span>
   <category>git reset</category>
   <guid>https://ohgoshgit.github.io/posts/2026-05-14-git-diff-with-untracked-files/</guid>
   <pubDate>Thu, 14 May 2026 00:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>OGG… How do I git add only files matching a pattern?</title>
-  <dc:creator>Ryo Nakagami</dc:creator>
-  <link>https://ohgoshgit.github.io/posts/2026-05-12-git-add-with-selected-files/</link>
-  <description><![CDATA[ 
-
-
-
-
-
-
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>TL;DR
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">git</span> ls-files <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-mo</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">--exclude-standard</span> <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">|</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">grep</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-E</span> <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'test|bats'</span> <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">|</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">xargs</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-i</span> git add {}</span></code></pre></div></div>
-<p>This one-liner stages <strong>only</strong> files whose paths contain <code>test</code> or <code>bats</code>, among files that are either modified or untracked (but not ignored).</p>
-</div>
-</div>
-<section id="goal" class="level2">
-<h2 class="anchored" data-anchor-id="goal">🎯 Goal</h2>
-<ul class="task-list">
-<li><label><input type="checkbox">Stage only the files whose paths match a given pattern (e.g.&nbsp;test-related files), without <code>git add .</code> sweeping everything</label></li>
-</ul>
-</section>
-<section id="diving-into-the-pipeline" class="level2">
-<h2 class="anchored" data-anchor-id="diving-into-the-pipeline">🔍 Diving into the pipeline</h2>
-<p>The command is three stages glued together with pipes:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">git</span> ls-files <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-mo</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">--exclude-standard</span>   <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># 1. list candidate files</span></span>
-<span id="cb2-2">  <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">|</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">grep</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-E</span> <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'test|bats'</span>               <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># 2. filter by path pattern</span></span>
-<span id="cb2-3">  <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">|</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">xargs</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-i</span> git add {}               <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># 3. stage each one</span></span></code></pre></div></div>
-<section id="git-ls-files--mo---exclude-standard" class="level3">
-<h3 class="anchored" data-anchor-id="git-ls-files--mo---exclude-standard">1. <code>git ls-files -mo --exclude-standard</code></h3>
-<p><code>git ls-files</code> prints file paths that Git knows about (or could know about) in the current working tree.</p>
-<div class="no-border-top-table">
-<table class="caption-top table">
-<colgroup>
-<col style="width: 25%">
-<col style="width: 75%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Option</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><code>-m</code></td>
-<td><strong>Modified</strong> — tracked files that differ from the index</td>
-</tr>
-<tr class="even">
-<td><code>-o</code></td>
-<td><strong>Others</strong> — files in the working tree that are not tracked (i.e.&nbsp;untracked files)</td>
-</tr>
-<tr class="odd">
-<td><code>--exclude-standard</code></td>
-<td>Apply the usual ignore rules: <code>.gitignore</code>, <code>.git/info/exclude</code>, and the user’s global excludes file</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>So <code>-mo --exclude-standard</code> together means <em>“modified files <strong>plus</strong> untracked files, but skip anything that is ignored.”</em> Deleted files are not included unless you also pass <code>-d</code>.</p>
-<div class="callout callout-style-default callout-tip callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Tip</span>Why not just <code>git add -u</code> or <code>git add .</code>?
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<ul>
-<li><code>git add -u</code> stages <strong>modified and deleted</strong> tracked files, but ignores <strong>untracked</strong> ones.</li>
-<li><code>git add .</code> stages everything under the current directory, including files you may not want.</li>
-</ul>
-</div>
-</div>
-</section>
-<section id="grep--e-testbats" class="level3">
-<h3 class="anchored" data-anchor-id="grep--e-testbats">2. <code>grep -E 'test|bats'</code></h3>
-<p>Filter the list to lines matching the extended regex <code>test|bats</code> — i.e.&nbsp;any path that contains the substring <code>test</code> <strong>or</strong> <code>bats</code> anywhere.</p>
-<div class="no-border-top-table">
-<table class="caption-top table">
-<colgroup>
-<col style="width: 25%">
-<col style="width: 75%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Option</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><code>-E</code></td>
-<td>Use <strong>Extended Regular Expressions</strong> (so <code>|</code> works as alternation without backslashing)</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Example matches:</p>
-<pre><code>tests/test_parser.py     ✅ contains "test"
-src/foo.bats             ✅ contains "bats"
-scripts/run-bats.sh      ✅ contains "bats"
-src/main.py              ❌ no match</code></pre>
-<div class="callout callout-style-default callout-warning callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Warning</span><code>grep</code> matches anywhere in the path
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<p>The pattern <code>test</code> will also match <code>latest/</code>, <code>contest.md</code>, or <code>protest.txt</code>. Tighten the regex when in doubt — e.g.&nbsp;<code>'(^|/)tests?/'</code> to require a literal <code>tests/</code> or <code>test/</code> directory segment.</p>
-</div>
-</div>
-</section>
-<section id="xargs--i-git-add" class="level3">
-<h3 class="anchored" data-anchor-id="xargs--i-git-add">3. <code>xargs -i git add {}</code></h3>
-<p><code>xargs</code> builds and executes commands from stdin. Here it runs <code>git add &lt;file&gt;</code> once per line of input.</p>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 25%">
-<col style="width: 75%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Option</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><code>-i</code></td>
-<td>Replace <code>{}</code> in the command with each input line. <strong>Deprecated</strong> in GNU <code>xargs</code> — prefer <code>-I {}</code> (capital <code>I</code>).</td>
-</tr>
-<tr class="even">
-<td><code>{}</code></td>
-<td>Placeholder for the current input line</td>
-</tr>
-</tbody>
-</table>
-<p>So for input lines <code>a.py</code>, <code>b.py</code>, <code>xargs</code> runs:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">git</span> add a.py</span>
-<span id="cb4-2"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">git</span> add b.py</span></code></pre></div></div>
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Modern, safer form
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<p>The portable, modern equivalent is:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">git</span> ls-files <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-mo</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">--exclude-standard</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-z</span> <span class="dt" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">\</span></span>
-<span id="cb5-2">  <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">|</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">grep</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-zE</span> <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'test|bats'</span> <span class="dt" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">\</span></span>
-<span id="cb5-3">  <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">|</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">xargs</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-0</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-I</span> {} git add {}</span></code></pre></div></div>
-<ul>
-<li><code>-z</code> / <code>-0</code> use NUL-delimited records, so paths containing spaces, tabs, or newlines do not break the pipeline.</li>
-<li><code>-I {}</code> is the POSIX-standard replacement form (the lowercase <code>-i</code> works on GNU <code>xargs</code> but is non-standard).</li>
-</ul>
-</div>
-</div>
-</section>
-</section>
-<section id="variations-worth-knowing" class="level2">
-<h2 class="anchored" data-anchor-id="variations-worth-knowing">✅ Variations worth knowing</h2>
-<p><span class="mini-section">Stage only modified files matching a pattern (skip untracked)</span></p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">git</span> ls-files <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-m</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">--exclude-standard</span> <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">|</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">grep</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-E</span> <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'test|bats'</span> <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">|</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">xargs</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-I</span> {} git add {}</span></code></pre></div></div>
-<p><span class="mini-section">Preview what will be staged before running <code>git add</code></span></p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb7-1"><span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">git</span> ls-files <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-mo</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">--exclude-standard</span> <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">|</span> <span class="fu" style="color: #4758AB;
-background-color: null;
-font-style: inherit;">grep</span> <span class="at" style="color: #657422;
-background-color: null;
-font-style: inherit;">-E</span> <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'test|bats'</span></span></code></pre></div></div>
-</section>
-<section id="references" class="level2">
-<h2 class="anchored" data-anchor-id="references">References</h2>
-<ul>
-<li><a href="https://git-scm.com/docs/git-ls-files"><code>git ls-files</code> — Git Reference</a></li>
-<li><a href="https://www.gnu.org/software/findutils/manual/html_node/find_html/xargs-options.html"><code>xargs(1)</code> — GNU findutils</a></li>
-</ul>
-
-
-</section>
-
- ]]></description>
-  <category>git add</category>
-  <category>regex</category>
-  <guid>https://ohgoshgit.github.io/posts/2026-05-12-git-add-with-selected-files/</guid>
-  <pubDate>Tue, 12 May 2026 00:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>

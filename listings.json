@@ -24,6 +24,7 @@
   {
     "listing": "/index.html",
     "items": [
+      "/posts/2026-12-10-how-to-check-specific-file-diff/index.html",
       "/posts/2026-12-09-gitignored-pattern/index.html",
       "/posts/2026-12-08-git-diff-with-pathspec/index.html",
       "/posts/2026-11-05-git-clone-specific-branch/index.html",
